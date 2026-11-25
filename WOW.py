@@ -539,8 +539,11 @@ class Planet:
         self.endTime=endTime    # endTime, if maxnt is not reached
         self.boundTemp=0        # surface temperature
         self.radii=np.linspace(0,Radius,nr+1) # Start each cell with the same thickness
-        self.grid = [gridCell() for x in range(self.nr*self.nt)] # Initialize an array of grid cells with nr*nt cells
-        self.grid = np.reshape(self.grid,[self.nt,self.nr]) # reshape array for more intuitive indexing
+        # History of grid cells, [time step, radius]. Rows are created as the model reaches
+        # them (allocating all nt*nr cells up front took ~4.6 GB for nr=101, maxnt=20000).
+        self.grid = np.empty((self.nt, self.nr), dtype=object)
+        for i in range(self.nr):
+            self.grid[0, i] = gridCell()
         self.Radius = Radius    # Radius of planet
         self.PressStep=Pstep    # Spacing to determine which cells equilibrate. Equilibrate every Pstep cells, and interpolate between for speed
         self.Mass=0             # Total mass of planet. Should stay the same
@@ -697,6 +700,8 @@ class Planet:
 
         # Copy cells into next time step
         for i in range(0,self.nr):
+            if self.grid[k+1,i] is None:
+                self.grid[k+1,i] = gridCell()
             self.grid[k+1,i].copy_cell(self.grid[k,i],self.times[k+1])
 
         #self.check_mass_balance(k+1, "after copy cells")
