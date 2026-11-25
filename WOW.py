@@ -11,7 +11,10 @@ eq36_db_directory = _os.environ.get("WOW_EQ36_DB_DIR", main_directory + "aqueous
 
 # Perple_X: the MEEMUM executable and its data files
 _perplex_data = main_directory + "rock/Rcrust/data/"
-perplex_meemum = _os.environ.get("WOW_MEEMUM", _perplex_data + "meemum")  # Perple_X 6.9.1 (x86_64)
+# Native Apple Silicon build of Perple_X 6.9.0 (needs libquadmath.0.dylib beside it).
+# The x86_64 build of 6.9.1 used for the 2025 paper is "meemum" in the same folder
+# (runs under Rosetta, ~5x slower; slightly different minor mineralogy).
+perplex_meemum = _os.environ.get("WOW_MEEMUM", _perplex_data + "meemum690")
 perplex_files = {
     "thermo": _perplex_data + "DEW17HP622ver_elements_687_20191107.dat",
     "solution": _perplex_data + "solution_model_690.dat",
@@ -23,7 +26,7 @@ external_timeouts = {"perplex": 600, "eq3": 120, "eq6": 600}
 
 # How many EQ3/6 runs to execute at the same time (1 = one after another).
 # Results do not depend on this setting.
-parallel_workers = int(_os.environ.get("WOW_WORKERS", min(8, _os.cpu_count() or 1)))
+parallel_workers = int(_os.environ.get("WOW_WORKERS", max(1, (_os.cpu_count() or 2) - 1)))
 ######################################################################
 
 

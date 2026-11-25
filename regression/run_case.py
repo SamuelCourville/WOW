@@ -149,6 +149,9 @@ def save(planet, nrows, out, meta):
              for att in DICTS}
     dicts["RockPhases"] = [[_plain(list(planet.grid[j, i].RockPhases))
                             for i in range(planet.nr)] for j in range(nrows)]
+    dicts["RockPhaseWt"] = [[[_plain(d.get("wt%", np.nan)) if isinstance(d, dict) else np.nan
+                              for d in planet.grid[j, i].RockPhaseDat]
+                             for i in range(planet.nr)] for j in range(nrows)]
     dicts["pH_path"] = [[_plain(np.atleast_1d(planet.grid[j, i].pH))
                          for i in range(planet.nr)] for j in range(nrows)]
     with gzip.open(os.path.join(out, "dicts.pkl.gz"), "wb") as f:

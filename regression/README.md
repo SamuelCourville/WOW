@@ -1,12 +1,23 @@
 # Regression baseline
 
-`reference/demo50_200/` is the behavior of the code **before any refactoring**:
+`reference/demo50_200/` is the behavior of the current code with native MEEMUM 6.9.0
+(regenerated Nov 2026 after review of full-history comparisons; the pre-refactoring
+reference is in git history at commit 19fff44):
 the Demo.ipynb configuration (CI-like Ceres, nr=50, PressStep=10, TempStep=15 K,
 start 4.5 Myr) run for 200 time steps (to ~191 Myr). Any change that is not meant
 to alter results must reproduce it exactly; changes that do alter results should
 be explained against it.
 
-The code is deterministic: two independent runs agree bit-for-bit in every field.
+The code is deterministic: two independent runs agree bit-for-bit in every field,
+independent of the number of parallel workers. Note that results are sensitive to
+Perple_X's numerical noise (see `../KNOWN_ISSUES.md`): any change in what is sent to
+MEEMUM, even in the last digits, changes the output noticeably.
+
+To compare full histories visually (e.g. before replacing the reference):
+
+```bash
+../.venv/bin/python regression/compare_figures.py --out FIGDIR old_run:Old new_run:New
+```
 
 ## Run and compare
 
@@ -27,7 +38,7 @@ Runs share the Rcrust project file and the `aqueous/eq36_files/` working files, 
 Cost of the reference case: originally ~345 s for 200 steps (~4.4 s per Perple_X call,
 ~0.5 s per EQ3/6 call, Python itself ~1%). Now ~118 s: EQ3/6 calls in a time step and
 Perple_X calls on the Perple_X grid run in parallel (`WOW.parallel_workers`, env
-`WOW_WORKERS`, default min(8, CPUs); results do not depend on it, checked bit-for-bit
+`WOW_WORKERS`, default: number of CPU cores minus one; results do not depend on it, checked bit-for-bit
 at nr=50 and nr=101). At nr=101 / PressStep=5, 200 steps take ~104 s (was ~198 s).
 
 ## Environment used for the reference (Nov 2026, Apple Silicon)
@@ -37,7 +48,7 @@ at nr=50 and nr=101). At nr=101 / PressStep=5, 200 steps take ~104 s (was ~198 s
 | Python | `../.venv` (Python 3.14; numpy, scipy, matplotlib, pandas, molmass, rpy2) |
 | R | Homebrew R 4.6.2 |
 | Rcrust | `../Rcrust/Rcrust` (version 2019-12-04); no longer used since the direct MEEMUM interface (`rock/perplex.py`) |
-| Perple_X | meemum 6.9.1, x86_64 (`rock/Rcrust/data/meemum`, run via Rosetta) |
+| Perple_X | meemum 6.9.0, native arm64 (`rock/Rcrust/data/meemum690`, with `libquadmath.0.dylib` beside it). The x86_64 6.9.1 build used for the 2025 paper is `rock/Rcrust/data/meemum` (`WOW_MEEMUM` to select it) |
 | Thermodynamic data | `rock/Rcrust/data/DEW17HP622ver_elements_687_20191107.dat` |
 | Solution models / options | `rock/Rcrust/data/solution_model_690.dat`, `perplex_option_687_20191118_v15.dat` |
 | EQ3/6 | 39alpha `eq36` build at `../eq36/build/release/` with `aqueous/eq3_6/db/alphja39DBs` |
@@ -50,6 +61,10 @@ at nr=50 and nr=101). At nr=101 / PressStep=5, 200 steps take ~104 s (was ~198 s
 - **Rcrust headless mode** calls `install.packages()` for GUI packages (shiny,
   raster, rgeos) and fails without a CRAN mirror. `Rcrust/code/main.r` is patched to
   load them only when the GUI is launched (original kept as `main.r.orig`).
+- **Native MEEMUM** needs `libquadmath.0.dylib` next to it. The copy shipped with
+  Perple_X 7.2.13 has an invalid code signature (macOS kills the process); the copy in
+  `rock/Rcrust/data` is re-signed ad hoc (`codesign --force -s -`) and was created without
+  the download quarantine flag.
 - **The bundled EQ3/6 binaries** (`aqueous/eq3_6/bin`) link Homebrew's
   `gcc/current/libgfortran`; with GCC 16 they hit a Fortran format error and then
   spin at 100% CPU instead of exiting. The 39alpha `eq36` build gives the same
