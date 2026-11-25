@@ -93,7 +93,7 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
             diffComp[key]=Comp[key]
             sumComp += Comp[key]
     for key in AqComp:
-        diffComp[key] += AqComp[key]
+        diffComp[key] = diffComp.get(key, 0) + AqComp[key]
         sumComp += AqComp[key]
 
     orgFrac=org/(sumComp+org)
@@ -133,7 +133,7 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
         for key in Comp:
             newCompDict[key]=Comp[key]
         for key in AqComp:
-            newCompDict[key]+=AqComp[key]
+            newCompDict[key] = newCompDict.get(key, 0) + AqComp[key]
     else:
         newCompDict=diffComp
         warn("perplex_no_assemblage",

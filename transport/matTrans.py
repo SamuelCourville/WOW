@@ -279,9 +279,14 @@ class matTrans:
 
         for fluid in ["F_rs","F_1_rs","F_2_rs","F_3_rs"]:
             if fluid in gridC.RockPhases:
-                indP = np.where(gridC.RockPhases==fluid)
-                ind = indP[0][0] # What is this garbage?
-                for i in ["H","C","Mg","Al","Si","S","Ca","Fe","O","Na","N"]:
+                ind = list(gridC.RockPhases).index(fluid)
+                # Elements to move: the original list (kept first, same order), then any
+                # others present in both the rock and the fluid phase data
+                base = ["H","C","Mg","Al","Si","S","Ca","Fe","O","Na","N"]
+                extra = [e for e in gridC.RockComp if e not in base]
+                els = [e for e in base + extra
+                       if e in gridC.RockComp and e in gridC.RockPhaseDat[ind]]
+                for i in els:
                     if i not in gridC.AqComp:
                         gridC.AqComp[i]=0
 

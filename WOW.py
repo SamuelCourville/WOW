@@ -214,8 +214,12 @@ class gridCell:
                 AqCompH2O = aqStep.refactor_water(self.AqComp)
                 heat2, frozen, newIceComp = aqStep.simple_freeze(AqCompH2O, self.AqComp, self.Temp)
                 if frozen:
-                    self.Aqcomp={}
-                    self.IceComp=newIceComp
+                    # All pore fluid freezes; solutes stay trapped in the ice.
+                    # (Previously a typo, self.Aqcomp, left the fluid in AqComp and
+                    # IceComp became the same dict, so the water was counted twice.)
+                    for el, m in self.AqComp.items():
+                        self.IceComp[el] = self.IceComp.get(el, 0) + m
+                    self.AqComp = {}
                     self.latentFreeze = heat2
                 if not frozen and self.Temp<700: # and False: Add no AQ flag
                     newAq,newAct,newpH,newpH2,newGas,newMin = aqStep.callAqRockEquil(self.RockComp, self.AqComp, self.Press, self.Temp,WR,name,self.ind,M_Cl)
@@ -602,7 +606,7 @@ class Planet:
                 diagnostics.warn("impurities_no_ocean",
                                  "ice rejected impurities but there is no fluid cell; adding them to the top cell",
                                  impurities={k: float(v) for k, v in iceImp.items()})
-            self.grid[k,i].AqComp, iceImp = matTrans.AddImpurities(self.grid[k,ind_ocean].AqComp, iceImp)
+            self.grid[k,ind_ocean].AqComp, iceImp = matTrans.AddImpurities(self.grid[k,ind_ocean].AqComp, iceImp)
 
         #self.check_mass_balance(k, "after add impurities to "+str(ind_ocean))
 
@@ -620,7 +624,7 @@ class Planet:
         for i in range(0,self.nr):    
             updateNeeded, extracted=matTrans.extractPoreFluid(self.grid[k,i])  ###### Check that this works!!!!!!!!!!
             for j in extracted:
-                if j in self.extracts:
+                if j in self.extracts[k]:
                     self.extracts[k][j]+=extracted[j]
                 else:
                     self.extracts[k][j]=extracted[j]
@@ -737,7 +741,9 @@ class Planet:
             self.grid[k,i].Temp=self.grid[k,i].Temp+dT
             if self.grid[k,i].Celltype==cellTypes.FLUID and self.grid[k,i].Temp>273.15:
                 lostH=self.grid[k,i].Temp-273.15
-                self.grid[k,i+1].Temp+=lostH # Send heat upwards
+                if i+1 < self.nr:
+                    self.grid[k,i+1].Temp+=lostH # Send heat upwards
+                # (the top cell is the fixed-temperature surface: excess heat is lost)
                 self.grid[k, i].Temp=273.15
     
     
@@ -794,7 +800,7 @@ class Planet:
             sumA += last_cell.AqComp[key]
 
         for key in self.grid[k, i].AqComp:
-            self.grid[k, i].RockComp[key]+=self.grid[k, i].AqComp[key]
+            self.grid[k, i].RockComp[key] = self.grid[k, i].RockComp.get(key, 0) + self.grid[k, i].AqComp[key]
 
         self.grid[k, i].AqComp = {}
 
