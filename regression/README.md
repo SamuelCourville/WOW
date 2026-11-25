@@ -24,7 +24,11 @@ classes), so they stay loadable after refactoring.
 Runs share the Rcrust project file and the `aqueous/eq36_files/` working files, so
 **do not run two cases at the same time**.
 
-Baseline cost: ~345 s for 200 steps (~4.5 s per Perple_X call, ~0.65 s per EQ3/6 call).
+Cost of the reference case: originally ~345 s for 200 steps (~4.4 s per Perple_X call,
+~0.5 s per EQ3/6 call, Python itself ~1%). Now ~118 s: EQ3/6 calls in a time step and
+Perple_X calls on the Perple_X grid run in parallel (`WOW.parallel_workers`, env
+`WOW_WORKERS`, default min(8, CPUs); results do not depend on it, checked bit-for-bit
+at nr=50 and nr=101). At nr=101 / PressStep=5, 200 steps take ~104 s (was ~198 s).
 
 ## Environment used for the reference (Nov 2026, Apple Silicon)
 
@@ -53,6 +57,11 @@ Baseline cost: ~345 s for 200 steps (~4.5 s per Perple_X call, ~0.65 s per EQ3/6
   ~1e-18), so it is used instead.
 - EQ3/6 writes outputs to the current directory; `run_case.py` changes into this
   repository before running.
+- Parallel Perple_X uses worker copies of the Rcrust installation, created
+  automatically as `../Rcrust/w1 … wN/Rcrust` (code and data are symlinks to the main
+  installation; only the files Rcrust/meemum write are private). Paths are kept short
+  because meemum also writes `<data dir>/parse_meem_seismic_data.txt`, which must stay
+  under 100 characters. Safe to delete; they are recreated on the next run.
 - Directory locations are set at the top of `WOW.py` and can be overridden with
   `WOW_RCRUST_DIR`, `WOW_EQ36_BIN_DIR`, `WOW_EQ36_DB_DIR`.
 

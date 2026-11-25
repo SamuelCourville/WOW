@@ -5,6 +5,9 @@ from scipy.special import erf
 import platform
 import re
 import subprocess
+import threading
+import queue
+from contextlib import contextmanager
 
 import WOW
 from diagnostics import ExternalToolError, InvalidStateError, MassBalanceError, warn
@@ -20,6 +23,120 @@ outputDir=rcrust_dir+"Projects/WOW/Outputs/WOW_output_meemum.txt"
 mainScript=rcrust_dir+"code/main.r"
 rockEquilDir=mainDir+"rock"
 fileRData = rcrust_dir+"Projects/WOW/WOW.RData"
+
+
+class RcrustPaths:
+    '''
+        File locations for one Rcrust installation (the main one, or a worker copy).
+    '''
+    def __init__(self, root, project="WOW"):
+        self.root = root
+        self.code = root + "code/"
+        self.script = root + "code/main.r"
+        self.data = root + "data/"
+        self.projects = root + "Projects/"
+        self.input = root + f"Projects/{project}/Inputs/{project}.txt"
+        self.output = root + f"Projects/{project}/Outputs/{project}_output_meemum.txt"
+        self.rdata = root + f"Projects/{project}/{project}.RData"
+
+
+MAIN_RCRUST = RcrustPaths(rcrust_dir)
+
+# Perple_X (Fortran) truncates file names longer than this
+_PERPLEX_MAX_PATH = 100
+
+# Embedded R (rpy2) is not thread-safe; R loads results into its global environment
+_R_LOCK = threading.Lock()
+
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def _make_worker(n):
+    '''
+        Create (or refresh) worker copy n of the Rcrust installation so several
+        Perple_X calculations can run at once. Code and data files are symlinks to
+        the main installation; files Rcrust writes during a run (the meemum build
+        file, project input and outputs) are private to the worker. The layout must
+        end in .../Rcrust/code because Rcrust locates its data with that string.
+    '''
+    # Short path on purpose: meemum writes <data dir>/parse_meem_seismic_data.txt and
+    # Perple_X rejects paths over 100 characters
+    root = os.path.dirname(rcrust_dir.rstrip("/")) + f"/w{n}/Rcrust/"
+    w = RcrustPaths(root)
+    for sub in ("code", "data", "Projects/WOW/Inputs", "Projects/WOW/Outputs"):
+        os.makedirs(root + sub, exist_ok=True)
+    for src_dir, dst_dir in ((MAIN_RCRUST.code, w.code), (MAIN_RCRUST.data, w.data)):
+        for name in os.listdir(src_dir):
+            if name.startswith("parse_meem") or name.startswith("."):
+                continue  # written by Rcrust/meemum during a run: keep private
+            dst = dst_dir + name
+            if os.path.islink(dst) or os.path.exists(dst):
+                os.remove(dst)
+            os.symlink(src_dir + name, dst)
+    with open(MAIN_RCRUST.input) as f:
+        text = f.read()
+    text = re.sub(r'^projects_directory<-.*$', f'projects_directory<-"{w.projects.rstrip("/")}"',
+                  text, count=1, flags=re.M)
+    with open(w.input, "w") as f:
+        f.write(text)
+    names = ["parse_meem_seismic_data.txt"]
+    for line in text.splitlines():
+        m = re.match(r'^(thermodynamic_data_file|solution_models_file|perplex_option_file)<-"(.*)"', line)
+        if m:
+            names.append(m.group(2))
+    for name in names:
+        if len(w.data + name) > _PERPLEX_MAX_PATH:
+            raise InvalidStateError(
+                f"Perple_X cannot use '{w.data + name}' ({len(w.data + name)} > "
+                f"{_PERPLEX_MAX_PATH} characters); use a shorter file name or install location")
+    return w
+
+
+# meemum errors caused by the setup (files, paths, versions), not by the P-T-X point
+_PERPLEX_SETUP_ERRORS = {"008", "010", "120", "191"}
+
+
+def _meemum_error(output_file):
+    '''
+        Returns (code, message) for the first "**error verNNN**" in meemum's output, or None.
+    '''
+    try:
+        with open(output_file, errors="replace") as f:
+            lines = [l.strip().strip('"').strip() for l in f]
+    except FileNotFoundError:
+        return None
+    for i, line in enumerate(lines):
+        m = re.search(r'\*\*error ver(\d+)\*\*(.*)', line)
+        if m:
+            nxt = [re.sub(r'^\[\d+\]\s*"?', '', l).strip().strip('"') for l in lines[i+1:i+4]]
+            return m.group(1), " ".join([m.group(2).strip()] + [x for x in nxt if x])
+    return None
+
+
+def _worker_pool():
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            n = max(1, getattr(WOW, "parallel_workers", 1))
+            _pool = queue.Queue()
+            _pool.put(MAIN_RCRUST)
+            for i in range(1, n):
+                _pool.put(_make_worker(i))
+        return _pool
+
+
+@contextmanager
+def rcrust_worker():
+    '''
+        Borrow an Rcrust installation that no other thread is using.
+    '''
+    q = _worker_pool()
+    paths = q.get()
+    try:
+        yield paths
+    finally:
+        q.put(paths)
 
 
 
@@ -74,7 +191,16 @@ def organicBreakdown(comp, org, p, t, prevOrgT):
 
 def rockEquil(Comp,AqComp,P,T,prevOrgT):
     '''
-        Executes Perple_X on grid cell's composition
+        Executes Perple_X on grid cell's composition. Safe to call from several
+        threads: each call uses its own copy of the Rcrust installation.
+    '''
+    with rcrust_worker() as paths:
+        return _rockEquil(Comp, AqComp, P, T, prevOrgT, paths)
+
+
+def _rockEquil(Comp,AqComp,P,T,prevOrgT,paths):
+    '''
+        Executes Perple_X on grid cell's composition using the Rcrust installation at paths
     '''
     if "IOM" in Comp:
         org = Comp["IOM"]
@@ -82,7 +208,7 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
         org=0
 
 
-    fN=inputDir
+    fN=paths.input
     RCrustProjName="WOW"
     Pc = P/100000/1000 #convert from pascals to kbar
 
@@ -110,10 +236,10 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
 
 
     updateRCrustInput(fN,Pc,T,diffComp)
-    executeRCrust(RCrustProjName)
+    executeRCrust(RCrustProjName, paths)
 
 
-    ddicts, specs = extractRData()
+    ddicts, specs = extractRData(paths)
     spec_list = list(specs)
     specAr = np.array(spec_list)
     success=0
@@ -122,10 +248,10 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
         success=1
         indx=specs.index("Bulk_rs")
         #E = ddicts[indx]['Enthalpy (J/kg)']
-        E = getSolidEnthalpy(outputDir)
+        E = getSolidEnthalpy(paths.output)
         if E is None:
             raise ExternalToolError(
-                f"Perple_X returned an assemblage but no enthalpy in '{outputDir}'")
+                f"Perple_X returned an assemblage but no enthalpy in '{paths.output}'")
         newCompDict=copy_dict_entries(ddicts[indx],Comp.keys())
         newCompDict["IOM"]= orgFrac*100
         for key in newCompDict:    
@@ -136,8 +262,13 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
             newCompDict[key] = newCompDict.get(key, 0) + AqComp[key]
     else:
         newCompDict=diffComp
+        err = _meemum_error(paths.output)
+        if err and err[0] in _PERPLEX_SETUP_ERRORS:
+            raise ExternalToolError(f"Perple_X (meemum) setup error ver{err[0]}: {err[1]} "
+                                    f"(see {paths.output})")
         warn("perplex_no_assemblage",
-             "Perple_X returned no stable assemblage (no Bulk_rs); keeping the previous mineralogy",
+             "Perple_X returned no stable assemblage (no Bulk_rs); keeping the previous mineralogy"
+             + (f"; meemum error ver{err[0]}: {err[1]}" if err else ""),
              T_K=round(T, 2), P_kbar=round(Pc, 4))
 
     newCompDict = normalize_dictionary_values(newCompDict)
@@ -172,27 +303,27 @@ def copy_dict_entries(original_dict, keys_to_copy):
 
 
 
-def executeRCrust(pN):
+def executeRCrust(pN, paths=MAIN_RCRUST):
     '''
         Execute an RCrust project input file
     '''
     # Remove the previous results so a failed run can never be read as this one's
-    for f in (fileRData, outputDir):
+    for f in (paths.rdata, paths.output):
         if os.path.exists(f):
             os.remove(f)
     timeout = getattr(WOW, "external_timeouts", {}).get("rcrust", 600)
-    cmd = ["Rscript", mainScript, pN]
+    cmd = ["Rscript", paths.script, pN]
     try:
-        r = subprocess.run(cmd, cwd=codeDir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        r = subprocess.run(cmd, cwd=paths.code, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired as e:
         raise ExternalToolError(f"Rcrust/Perple_X did not finish within {timeout} s and was stopped") from e
     except OSError as e:
         raise ExternalToolError(f"could not start Rscript: {e}") from e
-    if r.returncode != 0 or "Done with calculations" not in r.stdout or not os.path.exists(fileRData):
+    if r.returncode != 0 or "Done with calculations" not in r.stdout or not os.path.exists(paths.rdata):
         tail = "\n".join(r.stdout.strip().splitlines()[-20:])
         raise ExternalToolError(
-            f"Rcrust/Perple_X failed for project {pN} (exit code {r.returncode}). Input: {inputDir}\n"
+            f"Rcrust/Perple_X failed for project {pN} (exit code {r.returncode}). Input: {paths.input}\n"
             f"Last lines of output:\n{tail}")
 
 def updateRCrustInput(fN,P,T,Comp):
@@ -255,12 +386,15 @@ def convert_float_matrix_to_dict(float_matrix, colnames,rownames):
     return result_dicts
 
 
-def extractRData():
+def extractRData(paths=MAIN_RCRUST):
     '''
         Extract Rdata from RCrust output file
     '''
-    RDataLoc = fileRData
-    dataDict = convert_rdata_list_to_dict(RDataLoc)
+    RDataLoc = paths.rdata
+    # rpy2 keeps its conversion rules in a context variable that worker threads do
+    # not inherit, so set them explicitly
+    with _R_LOCK, robjects.conversion.localconverter(robjects.default_converter):
+        dataDict = convert_rdata_list_to_dict(RDataLoc)
     return dataDict
 
 

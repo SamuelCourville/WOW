@@ -581,10 +581,18 @@ class Planet:
 
         iceImp={} # what is this for?
         aq_jobs=[] # EQ3/6 calculations queued during the cell loop, run in parallel after it
-        #### CALCUALTE DECAY HEAT
-        # Loop through all cells
-        for i in range(0,self.nr):
-            # for first time step only. Calculate how much decay occurs before model starts. 
+        #### CALCULATE DECAY HEAT AND EQUILIBRATE CELLS
+        # Cells on the Perple_X grid (every PressStep-th cell) depend only on their own
+        # state, so they are processed first and in parallel (phase 1). Cells between
+        # them copy the rock composition of the grid cell below, so they are processed
+        # afterwards, in order (phase 2). Impurities and EQ3/6 jobs are combined in
+        # cell order, as before, so results do not depend on the number of workers.
+        nr = self.nr
+        cell_jobs = [[] for _ in range(nr)]
+        outcome = [None] * nr  # (Neq36, iceImpT) for each cell
+
+        def heat_decay(i):
+            # for first time step only. Calculate how much decay occurs before model starts.
             if k==0:
                 self.grid[k,i].cell_decay(self.times[k])
             # for all time steps past the first step, calculate decay and decay heat for each time step.
@@ -594,31 +602,47 @@ class Planet:
                     self.grid[k,i].cell_heat(self.times[k]-self.times[k-1])
                 self.grid[k,i].cell_decay(self.times[k]-self.times[k-1])
 
-            #### EQUILIBRATE CELLS
-            # If on one of the psteps, do a perplex equilibration calculation
+        def process_grid_cell(i):
+            heat_decay(i)
+            out = self.grid[k,i].cell_equilibrate(k,1,Yeq36,self.name,M_Cl,cell_jobs[i])
+            self.grid[k, i].reclassify()
+            return out
+
+        # Phase 1: Perple_X grid cells
+        grid_cells = list(range(0, nr, self.PressStep))
+        workers = max(1, min(parallel_workers, len(grid_cells)))
+        if workers == 1:
+            outs = [process_grid_cell(i) for i in grid_cells]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                outs = list(ex.map(process_grid_cell, grid_cells))
+        for i, out in zip(grid_cells, outs):
+            outcome[i] = out
+
+        # Phase 2: the cells in between, in order
+        for i in range(0,self.nr):
             if i%self.PressStep == 0:
-                copy_rocks = False
-                Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,1,Yeq36,self.name,M_Cl,aq_jobs)
+                Neq36,iceImpT = outcome[i]
                 lastCell=self.grid[k,i]
-                if Neq36:
-                    copy_rocks = True
+                copy_rocks = bool(Neq36)
             else:
-                Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,0,Yeq36,self.name,M_Cl,aq_jobs)
+                heat_decay(i)
+                Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,0,Yeq36,self.name,M_Cl,cell_jobs[i])
                 if copy_rocks:
                     self.copyRockComp(k,i,lastCell)
+                self.grid[k, i].reclassify()
 
             # If a perplex equilibration step was just completed, set the next step to conduct an ocean eqilibration step.
             if Neq36:
                 self.eq36=Neq36
-            #self.check_mass_balance(k, "after equilibrating cell type: " + str(self.grid[k,i].Celltype))
             # Grab impurities rejected from ice freezing
             for ii in iceImpT:
                 if ii in iceImp:
                     iceImp[ii]+=iceImpT[ii]
                 else:
                     iceImp[ii]=iceImpT[ii]
-            self.grid[k, i].reclassify()
 
+        aq_jobs = [job for jobs in cell_jobs for job in jobs]
         self.run_aq_jobs(aq_jobs)
         #self.check_mass_balance(k, "after decay and equilibrate")
         # swap impurities for water in another cell (eventually this needs to be updated to not be stupid)
