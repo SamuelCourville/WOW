@@ -2,6 +2,7 @@ import csv
 import numpy as np
 
 import WOW
+from diagnostics import warn
 
 ##### UPDATE THIS LINE
 main_dir=WOW.main_directory
@@ -241,7 +242,7 @@ class LookupProps:
         if spec in cross_dict:
             key = cross_dict[spec]
         else:
-            print("The mineral "+spec+" is not in my tables. Using olivine instead.")
+            warn("unknown_mineral:"+spec, "mineral "+spec+" is not in tables/perplex_lookup.csv; using silicate (olivine) properties")
             key = "Sillicates"
         return key
 

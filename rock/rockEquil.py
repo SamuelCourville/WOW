@@ -4,8 +4,10 @@ import numpy as np
 from scipy.special import erf
 import platform
 import re
+import subprocess
 
 import WOW
+from diagnostics import ExternalToolError, InvalidStateError, MassBalanceError, warn
 
 ##### UPDATE THIS LINE
 mainDir=WOW.main_directory
@@ -95,18 +97,15 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
         sumComp += AqComp[key]
 
     orgFrac=org/(sumComp+org)
-    if sumComp==0: # For debugging
-        print(diffComp)
-        print(Comp)
-        print(org)
-        print(bob)
+    if sumComp==0:
+        raise InvalidStateError(
+            f"rockEquil called with no rock or fluid mass (IOM={org}); rock composition: {Comp}")
     for key in diffComp:    
         diffComp[key] *= 100/sumComp
-        if diffComp[key]<0: # WRONG!!!!!! Make a better fix. This should never be negative. But sometimes it is. Why?
-            print("Negative mass in rock equilibrate")
-            print(key)
-            print(diffComp[key])
-            print(error)
+        if diffComp[key]<0: # This should never be negative. But sometimes it is. Why?
+            raise MassBalanceError(
+                f"negative mass of {key} ({diffComp[key]:.4g} wt%) sent to Perple_X at "
+                f"T={T:.1f} K, P={P:.4g} Pa; composition (wt%): {diffComp}")
 
 
 
@@ -124,6 +123,9 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
         indx=specs.index("Bulk_rs")
         #E = ddicts[indx]['Enthalpy (J/kg)']
         E = getSolidEnthalpy(outputDir)
+        if E is None:
+            raise ExternalToolError(
+                f"Perple_X returned an assemblage but no enthalpy in '{outputDir}'")
         newCompDict=copy_dict_entries(ddicts[indx],Comp.keys())
         newCompDict["IOM"]= orgFrac*100
         for key in newCompDict:    
@@ -134,8 +136,9 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
             newCompDict[key]+=AqComp[key]
     else:
         newCompDict=diffComp
-        print("Perplex failed on input:")
-        print(diffComp)
+        warn("perplex_no_assemblage",
+             "Perple_X returned no stable assemblage (no Bulk_rs); keeping the previous mineralogy",
+             T_K=round(T, 2), P_kbar=round(Pc, 4))
 
     newCompDict = normalize_dictionary_values(newCompDict)
 
@@ -173,15 +176,24 @@ def executeRCrust(pN):
     '''
         Execute an RCrust project input file
     '''
-    #os.chdir("/Users/samuelcourville/Documents/JPL/combinedModel/rock/Rcrust/code/")
-    if platform.system()=="Windows":
-        os.chdir(codeDir)
-        status = os.system("Rscript "+mainScript+" "+pN)
-        os.chdir(mainDir)
-    else:
-        os.chdir(codeDir)
-        status = os.system("Rscript "+mainScript+" "+pN+" >/dev/null")
-        os.chdir(mainDir)
+    # Remove the previous results so a failed run can never be read as this one's
+    for f in (fileRData, outputDir):
+        if os.path.exists(f):
+            os.remove(f)
+    timeout = getattr(WOW, "external_timeouts", {}).get("rcrust", 600)
+    cmd = ["Rscript", mainScript, pN]
+    try:
+        r = subprocess.run(cmd, cwd=codeDir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True, errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise ExternalToolError(f"Rcrust/Perple_X did not finish within {timeout} s and was stopped") from e
+    except OSError as e:
+        raise ExternalToolError(f"could not start Rscript: {e}") from e
+    if r.returncode != 0 or "Done with calculations" not in r.stdout or not os.path.exists(fileRData):
+        tail = "\n".join(r.stdout.strip().splitlines()[-20:])
+        raise ExternalToolError(
+            f"Rcrust/Perple_X failed for project {pN} (exit code {r.returncode}). Input: {inputDir}\n"
+            f"Last lines of output:\n{tail}")
 
 def updateRCrustInput(fN,P,T,Comp):
     '''
@@ -260,12 +272,21 @@ def replace_line_in_file(file_path, line_number, replacement_text, output_file_p
         lines = file.readlines()
 
     if 1 <= line_number <= len(lines):
+        # Lines are addressed by number; make sure it is the setting we mean to change
+        if "<-" in replacement_text:
+            prefix = replacement_text.split("<-")[0] + "<-"
+            if not lines[line_number - 1].startswith(prefix):
+                raise InvalidStateError(
+                    f"line {line_number} of '{file_path}' should set '{prefix}' but is: "
+                    f"{lines[line_number - 1].strip()[:80]!r}. The Rcrust input file layout "
+                    f"differs from what rockEquil.py expects.")
         lines[line_number - 1] = replacement_text + '\n'
 
         with open(output_file_path, 'w') as file:
             file.writelines(lines)
     else:
-        print(f"Error: Line number {line_number} is out of range.")
+        raise InvalidStateError(f"cannot replace line {line_number} of '{file_path}': "
+                                f"it has only {len(lines)} lines")
 
 
 def find_line_in_file(file_path, search_string):
@@ -285,8 +306,8 @@ def find_line_in_file(file_path, search_string):
                 if search_string in line:
                     return line.strip()
         return None
-    except FileNotFoundError:
-        return "File not found."
+    except FileNotFoundError as e:
+        raise ExternalToolError(f"Perple_X output '{file_path}' not found") from e
 
 def extract_scientific_notation(string):
     '''

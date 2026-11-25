@@ -1,6 +1,7 @@
 # imports
 import numpy as np
 from aqStep import *
+from diagnostics import MassBalanceError, warn
 
 # Class with functions to handle moving fluids
 class matTrans:
@@ -17,9 +18,7 @@ class matTrans:
             mOld+=grid[i].getRockMass()
             mNew+=matTrans.sumDictComps(rockNew[i])
         if abs(mOld-mNew)>1000000:
-            print("rock imbalance")
-            print(mOld)
-            print(mNew)
+            warn("rock_mass_imbalance", f"rock mass changed during differentiation: {mOld:.6g} -> {mNew:.6g} kg")
         return False
 
     def check_grid_mass_water(grid,waterNew):
@@ -34,9 +33,7 @@ class matTrans:
             mOld+=grid[i].getAqMass()
             mNew+=matTrans.sumDictComps(waterNew[i])
         if abs(mOld-mNew)>1000000:
-            print("water imbalance")
-            print(mOld)
-            print(mNew)
+            warn("water_mass_imbalance", f"fluid mass changed during differentiation: {mOld:.6g} -> {mNew:.6g} kg")
         return False
 
     def differentiate(grid,tC,bC):
@@ -186,8 +183,8 @@ class matTrans:
             cellM=grid[i].Mass*pf #-grid[i].getIceMass() # cell mass that needs filled
             missM=cellM-rockM[i]  # missing mass
             if missM < -1e6:
-                print(missM)
-                print(error)
+                raise MassBalanceError(
+                    f"cell {i} holds {-missM:.6g} kg more rock than its mass allows during differentiation")
             if missM < 0:
                 rockM[i]+=missM
                 missM=0
@@ -270,7 +267,7 @@ class matTrans:
             print(sum(grid[i].AqComp.values())+sum(grid[i].RockComp.values()))
             print(grid[i].Mass)
             grid[i].reclassify()
-        print(bob)
+        raise NotImplementedError("differentiate_OLD is obsolete")
 
     def extractPoreFluid(gridC):
         '''
@@ -300,9 +297,8 @@ class matTrans:
                     else:
                         ex[i]=aToAdd
                     if gridC.RockComp[i]<0:
-                        print(i)
-                        print(gridC.RockComp[i])
-                        print("negative rock mass in extract pore fluid")
+                        warn("negative_rock_mass", f"rock {i} mass is {gridC.RockComp[i]:.6g} kg after extracting pore fluid",
+                             cell=gridC.ind)
                 gridC.RockPhases=np.delete(gridC.RockPhases,ind)
                 del gridC.RockPhaseDat[ind]
 

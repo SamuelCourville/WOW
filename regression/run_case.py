@@ -32,6 +32,7 @@ matplotlib.use("Agg")
 import WOW  # noqa: E402
 import rockEquil as _rock  # noqa: E402
 import aqStep as _aq  # noqa: E402
+import diagnostics  # noqa: E402
 
 YR = 3.1536E7
 
@@ -162,6 +163,7 @@ def main():
     p.add_argument("--end-myr", type=float, default=4567)
     args = p.parse_args()
 
+    diagnostics.reset()
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr)
 
@@ -203,11 +205,14 @@ def main():
     meta = {"args": vars(args), "status": status, "error": err,
             "steps_completed": k, "wall_total_s": time.perf_counter() - t_start,
             "timers": TIMERS, "step_log": step_log,
+            "diagnostics": diagnostics.summary(),
             "rcrust_dir": WOW.rcrust_directory,
             "eq36_bin_dir": WOW.eq36_bin_directory,
             "eq36_db_dir": WOW.eq36_db_directory}
     save(planet, nrows, args.out, meta)
     print(f"{status}: {k} steps, {meta['wall_total_s']:.0f} s. Saved to {args.out}")
+    if meta["diagnostics"]["counts"]:
+        print("soft failures:", meta["diagnostics"]["counts"])
     sys.exit(0 if status == "ok" else 1)
 
 

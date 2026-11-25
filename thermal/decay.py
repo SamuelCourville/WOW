@@ -49,7 +49,7 @@ class Decay:
         Given a present-day abundance of a radioisotope, calculates the abundance at the beginning of the solar system.
         '''
         if el not in Decay.LAs:
-            print("Element "+el+" not in radiosotope list.")
+            raise ValueError("Radioisotope "+el+" is not in the list in decay.py: "+", ".join(Decay.LAs))
         LAel=Decay.LAs[el]
         HLs=Decay.SSAGE/LAel
         return abund*(2**HLs)

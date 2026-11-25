@@ -68,6 +68,15 @@ Rock–water pH at depth index 35: 8.71 at 20 Myr (Demo ~8.7), 8.46 at 46 Myr
 - Ocean cells (43–48) are essentially H2O + N + the hard-coded Cl, giving an
   HCl-like solution (pH ≈ 1.7–1.9); EQ6 reports "critical redox instability" and
   "Reaction path tracing has failed". The Demo notebook never plotted ocean cells.
+  This happens on **every** ocean EQ6 call (90 of 348 EQ3/6 calls in the reference);
+  the ocean chemistry in the reference comes from the last completed EQ6 step.
+- EQ3NR fails to converge once (rock cell 29, step 9, 36.9 °C, 1064 bar, 1 kb
+  database); that cell gets no aqueous results for that step. The failure is
+  numerical: the same input converges at 10, 20, 45, 60 °C or with the 500 bar
+  database.
+
+Soft failures like these are now printed (first few of each kind) and counted;
+`run_case.py` stores the counts and examples in `meta.json["diagnostics"]`.
 - The time step is a fixed 0.1 Myr until 5 Myr, then jumps to ~5.9 Myr in one step
   during peak 26Al heating (Tmax 196 → 305 K in a single step).
 - `cell.pH` stores EQ6's full reaction-path pH array; `scalars.npz` keeps its last

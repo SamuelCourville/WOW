@@ -9,6 +9,9 @@ _parent = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))) + "/"
 rcrust_directory = _os.environ.get("WOW_RCRUST_DIR", _parent + "Rcrust/Rcrust/")
 eq36_bin_directory = _os.environ.get("WOW_EQ36_BIN_DIR", _parent + "eq36/build/release/")
 eq36_db_directory = _os.environ.get("WOW_EQ36_DB_DIR", main_directory + "aqueous/eq3_6/db/alphja39DBs/")
+
+# Seconds before an external program is considered hung and stopped
+external_timeouts = {"rcrust": 600, "eq3": 120, "eq6": 600}
 ######################################################################
 
 
@@ -26,6 +29,8 @@ from matTrans import *
 from rockEquil import *
 from lookupProps import *
 from plotHelper import *
+import diagnostics
+from diagnostics import WOWError, InvalidStateError, MassBalanceError, ExternalToolError
 
 # System to define cell types
 class cellTypes:
@@ -258,7 +263,7 @@ class gridCell:
 
         # Mixed cell to handle interface condtions (NOT COMPLETE, PHASE OUT?)
         if ct==cellTypes.MIXED:
-            print("should not be reached")
+            raise InvalidStateError(f"cell {self.ind} has type MIXED, which is not supported")
             self.RockComp, self.AqComp, heat = aqStep.callAqRockEquil(self.RockComp, self.AqComp, self.Press, self.Temp,10)
         #if self.Celltype==cellTypes.IGNORE:
         #    self.AqComp={"H2O":1}
@@ -278,17 +283,17 @@ class gridCell:
 
             if self.TCond != self.TCond:
                 self.TCond=3.6
-                print("invalid thermal conductivity value in update properties")
+                diagnostics.warn("nan_property", "thermal conductivity was NaN; reset to 3.6", cell=self.ind)
             if self.Cp != self.Cp:
                 self.Cp=1500
-                print("invalid heat capacity value in update properties")
+                diagnostics.warn("nan_property", "heat capacity was NaN; reset to 1500", cell=self.ind)
             if self.Dens != self.Dens:
                 self.Dens=1500
-                print("invalid density value in update properties")
+                diagnostics.warn("nan_property", "density was NaN; reset to 1500", cell=self.ind)
 
             if self.Cp>5000:
+                diagnostics.warn("extreme_cp", f"heat capacity {self.Cp:.0f} J/kg/K > 5000; reset to 1500", cell=self.ind)
                 self.Cp = 1500
-                print("Extreme heat capacity value in update properties. Resetting")
 
             #self.Vol=self.Mass/self.Dens
         if self.HtoAdd>0:
@@ -526,6 +531,7 @@ class Planet:
         """
            Backbone of modeling software. Calls functions to calculate thermal and chemical evolution of each cell.
         """
+        diagnostics.context["step"] = k
         Neq36=0          # Flag to determine whether or not to call EQ36 for aqueous equilibration on this time step
         Yeq36=self.eq36  # Flag to determine whether or not to call EQ36 for aqueous equilibration on this time step 
         self.eq36=0      # Reset internal EQ36 flag
@@ -593,8 +599,9 @@ class Planet:
                     break
             if ind_ocean==-1:
                 ind_ocean=self.nr-1
-                print("no place to put impurities found. Crash imminent")
-                print(iceImp)
+                diagnostics.warn("impurities_no_ocean",
+                                 "ice rejected impurities but there is no fluid cell; adding them to the top cell",
+                                 impurities={k: float(v) for k, v in iceImp.items()})
             self.grid[k,i].AqComp, iceImp = matTrans.AddImpurities(self.grid[k,ind_ocean].AqComp, iceImp)
 
         #self.check_mass_balance(k, "after add impurities to "+str(ind_ocean))
@@ -837,12 +844,9 @@ class Planet:
         current_els=self.get_mass_balance(t_step)
         for i in current_els:
             if abs(current_els[i]-self.mass_balance_check[i])>1e20: #reset 1e10
-                print(message)
-                print("mass balance off.")
-                print(current_els)
-                print("compared to start:")
-                print(self.mass_balance_check)
-                print(error)
+                raise MassBalanceError(
+                    f"{message}: mass of {i} is {current_els[i]:.6g} kg, started at "
+                    f"{self.mass_balance_check[i]:.6g} kg (step {t_step})")
 
 
     def add_el_to_dict(self,d,el,val):

@@ -1,5 +1,14 @@
 from eq36 import *
 import numpy as np
+from diagnostics import MassBalanceError
+
+
+def NO_AQ_RESULT():
+    '''
+        Result used when EQ3NR does not converge for a cell:
+        pH, pH2, minerals, species, activities, gases, heat
+    '''
+    return np.array([]), 0, {}, {}, {}, {}, 1
 
 class aqStep:
     '''
@@ -103,12 +112,9 @@ class aqStep:
             sumM2 += AqCompNew[i]
 
         if abs(sumM2-sumM)>100000:
-            print("failed to keep mass constant")
-            print(sumM)
-            print(sumM2)
-            print(AqCompNew)
-            print(AqComp)
-            print(error)
+            raise MassBalanceError(
+                f"refactor_water changed fluid mass from {sumM:.6g} to {sumM2:.6g} kg; "
+                f"before: {AqComp}, after: {AqCompNew}")
 
         return AqCompNew
 
@@ -293,7 +299,8 @@ def runEq36(Temperature,Pressure,water,name,ind,M_Cl):
     updateSpecialReactant(w,ni)
     updateAQ(mH2,mCl,name+str(ind))
     
-    runModel(Temperature,Pressure,name,str(ind))
+    if not runModel(Temperature,Pressure,name,str(ind)):
+        return NO_AQ_RESULT()
     N,Xi = numberOfSteps(ni)
     minerals = extractProduct(N,ni)
     Aqs,Acts = extractAq(N,ni)
@@ -347,7 +354,8 @@ def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl):
 
     updateSpecialReactant(w, ni)
     updateAQ(mH2, mCl, name + str(ind))
-    runModel(Temperature, Pressure, name, str(ind))
+    if not runModel(Temperature, Pressure, name, str(ind)):
+        return NO_AQ_RESULT()
     N, Xi = numberOfSteps(ni)
     minerals = extractProduct(N, ni)
     Aqs, Acts = extractAq(N, ni)

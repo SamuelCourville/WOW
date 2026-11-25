@@ -4,9 +4,11 @@ import numpy as np
 import os
 import decimal
 import platform
+import subprocess
 import matplotlib.pyplot as plt
 
 import WOW
+from diagnostics import ExternalToolError, InputFileError, warn
 
 # Directories are configured in WOW.py
 modDir=WOW.main_directory
@@ -39,18 +41,11 @@ def copy_text_file(original_file, copied_file):
     '''
     try:
         with open(original_file, 'r') as original:
-            # Read the contents of the original file
             content = original.read()
-
-            # Write the contents to the new file
-            with open(copied_file, 'w') as copied:
-                copied.write(content)
-
-        #print(f"Contents of '{original_file}' successfully copied to '{copied_file}'.")
-    except FileNotFoundError:
-        print(f"Error: The file '{original_file}' does not exist.")
-    except Exception as e:
-        print(f"An error occurred: {e}")
+        with open(copied_file, 'w') as copied:
+            copied.write(content)
+    except OSError as e:
+        raise InputFileError(f"could not copy '{original_file}' to '{copied_file}': {e}") from e
 
 def copyMasters(name,r):
     '''
@@ -131,10 +126,21 @@ def updateReactant(reactant, moles,name):
     replaceLine(file6i, string, stringReplace2, 22)
     return replaceLine(file6i, string, stringReplace, 6)
 
-def replaceLine(file, lineStart,lineReplace,endCount):
+def replaceLine(file, lineStart, lineReplace, endCount, required=True):
     '''
-        Replace line in a text file
+        Replace line in a text file: the line containing lineStart (endCount=0), or
+        the line endCount lines after it. Raises InputFileError if the anchor line
+        is not found, because the external tool would otherwise silently run with
+        the template's old value.
     '''
+    out = _replaceLine(file, lineStart, lineReplace, endCount)
+    if out != "found" and required:
+        raise InputFileError(f"could not find '{lineStart.strip()}' (offset {endCount}) "
+                             f"in '{file}'; the input file was not updated")
+    return out
+
+
+def _replaceLine(file, lineStart,lineReplace,endCount):
     count = 0
     countStart=0
     out="not found"
@@ -230,8 +236,8 @@ def numberOfSteps(name):
                     printActive=1
 
                     
-    except FileNotFoundError:
-        print('sucks to suck')
+    except FileNotFoundError as e:
+        raise ExternalToolError(f"EQ6 output '{eqFileLoc+name}.6o' not found") from e
     return count,Xi
 
 def extractSpecie(spec,N,name):
@@ -257,8 +263,8 @@ def extractSpecie(spec,N,name):
                     printActive=1
                     count=count+1
 
-    except FileNotFoundError:
-        print('sucks to suck')
+    except FileNotFoundError as e:
+        raise ExternalToolError(f"EQ6 output '{eqFileLoc+name}.6o' not found") from e
     return mSpec
         
 def extractProduct(N,name):
@@ -287,8 +293,8 @@ def extractProduct(N,name):
                     countdown=5
                     count = count+1
 
-    except FileNotFoundError:
-        print('sucks to suck')
+    except FileNotFoundError as e:
+        raise ExternalToolError(f"EQ6 output '{eqFileLoc+name}.6o' not found") from e
     return mSolids
 
 def extractpH(name):
@@ -307,118 +313,173 @@ def extractpH(name):
                     mSpec=np.append(mSpec,np.float64(splitLine[3]))
                     off=1
             
-    except FileNotFoundError:
-        print('sucks to suck')
+    except FileNotFoundError as e:
+        raise ExternalToolError(f"EQ6 output '{eqFileLoc+name}.6o' not found") from e
     return mSpec
     
-def moveFile(file,fileLoc,newLoc):
+# Output files EQ3NR/EQ6 may write for a run named <name><ind>
+_EQ_OUTPUTS = (".3o", ".3p", ".3ib", ".6o", ".6p", ".6t", ".6tx", ".6ba", ".6bb", ".6ib")
+
+
+def _timeout(tool):
+    return getattr(WOW, "external_timeouts", {}).get(tool, 600)
+
+
+def _db_for_pressure(P):
     '''
-        Move file to new location
+        Choose the EQ3/6 database by pressure (bars)
     '''
-    if platform.system() == "Windows":
-        status = os.system("move " + fileLoc + file + " " + newLoc)
-    else:
-        status=os.system("mv "+fileLoc+file+" "+newLoc)
+    if P < 500:
+        return '500.d1'
+    elif P < 1500:
+        return '1kb.d1'
+    elif P < 2500:
+        return '2kb.d1'
+    return '5kb.d1'
+
+
+def _clear_outputs(eqfile, keep=()):
+    '''
+        Delete outputs left by this cell's previous run, so a failed run can never
+        be mistaken for a successful one by reading stale files.
+    '''
+    for ext in _EQ_OUTPUTS:
+        if ext in keep:
+            continue
+        for d in (modDir, eqFileLoc):
+            p = d + eqfile + ext
+            if os.path.exists(p):
+                os.remove(p)
+
+
+def _run_tool(exe, db, infile, timeout, label, cell):
+    '''
+        Run EQ3NR or EQ6 in modDir (where they write their outputs). Raises
+        ExternalToolError if the program cannot start, times out, exits with a
+        non-zero code, or does not report "Normal exit".
+    '''
+    cmd = [exe, db, infile]
+    try:
+        r = subprocess.run(cmd, cwd=modDir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True, errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise ExternalToolError(
+            f"{label} did not finish within {timeout} s for {cell} and was stopped. "
+            f"Command: {' '.join(cmd)}") from e
+    except OSError as e:
+        raise ExternalToolError(f"could not start {label} ({exe}): {e}") from e
+    if r.returncode != 0 or "Normal exit" not in r.stdout:
+        tail = "\n".join(r.stdout.strip().splitlines()[-15:])
+        raise ExternalToolError(
+            f"{label} failed for {cell} (exit code {r.returncode}). Input: {infile}\n"
+            f"Last lines of output:\n{tail}")
+    return r.stdout
+
+
+def moveFile(file, fileLoc, newLoc, required=False):
+    '''
+        Move file to new location. Raises ExternalToolError if a required file is missing.
+    '''
+    src = fileLoc + file
+    if not os.path.exists(src):
+        if required:
+            raise ExternalToolError(f"expected output file '{src}' was not written")
+        return
+    os.replace(src, newLoc + file)
+
+
+def _check_eq3(eqfile, P, temp):
+    '''
+        Returns True if EQ3NR produced a usable pickup file. If its Newton-Raphson
+        solver did not converge, records a warning and returns False. Any other
+        missing result is an error.
+    '''
+    p3 = eqFileLoc + eqfile + ".3p"
+    if os.path.getsize(p3) > 0:
+        return True
+    o3 = eqFileLoc + eqfile + ".3o"
+    with open(o3, errors="replace") as f:
+        text = f.read()
+    if "Hybrid Newton-Raphson iteration failed" in text:
+        warn("eq3_no_convergence",
+             "EQ3NR did not converge; this cell gets no aqueous results this step",
+             cell=eqfile, T_C=round(temp, 2), P_bar=round(P, 1))
+        return False
+    raise ExternalToolError(
+        f"EQ3NR wrote an empty pickup file for {eqfile} (T={temp:.2f} C, P={P:.1f} bar); see {o3}")
+
+
+def _check_eq6(eqfile, P, temp):
+    with open(eqFileLoc + eqfile + ".6o", errors="replace") as f:
+        text = f.read()
+    if "Reaction path tracing has failed" in text:
+        warn("eq6_path_failed",
+             "EQ6 could not finish the reaction path; results are from the last completed step",
+             cell=eqfile, T_C=round(temp, 2), P_bar=round(P, 1))
 
 
 def executeEQ6(tempK,Pa,name,ind):
     '''
-        Execute EQ6 input file
+        Execute EQ6 input file (used only by the obsolete runEq6)
     '''
     P = Pa*10**-5 # convert to bars
     temp=tempK-273.15
-    
+
     eq6file=name+ind
     eq6ifile=eqFileLoc+name+ind+".6i"
     eq6pfile=eqFileLoc+name+ind+".6p"
     rename6p_to_6i(eq6pfile,eq6ifile)
-    
+
     updateTemp6i(temp,eq6ifile)
     updatePress6i(P,eq6ifile)
 
-    db500="500.d1"
-    db1kb="1kb.d1"
-    db2kb="2kb.d1"
-    db5kb="5kb.d1"
-    #pwd="/Users/samuelcourville/Documents/JPL/combinedModel/" # dangerous!
-    pwd=modDir
-    
-    dbStr='5kb.d1'
-    if P<500:
-        dbStr='500.d1'
-    elif P<1500:
-        dbStr='1kb.d1'
-    elif P<2500:
-        dbStr='2kb.d1'
+    dbStr = _db_for_pressure(P)
+    _clear_outputs(eq6file, keep=(".3o", ".3p"))
+    _run_tool(eq6_ex, eq36_db_dir+dbStr, eq6ifile, _timeout("eq6"), "EQ6", eq6file)
+    moveFile(eq6file+".6o",modDir,eqFileLoc, required=True)
+    for ext in (".6tx", ".6t", ".6p", ".6bb", ".6ba", ".6ib"):
+        moveFile(eq6file+ext,modDir,eqFileLoc)
+    _check_eq6(eq6file, P, temp)
+    return 0
 
-    if platform.system() == "Windows":
-        status = os.system(eq6_ex +" "+eq36_db_dir+dbStr+" "+eq6ifile)
-    else:
-        status = os.system(eq6_ex + " " + eq36_db_dir + dbStr + " " + eq6ifile + " > /dev/null")
-    moveFile(eq6file+".6o",pwd,eqFileLoc)
-    moveFile(eq6file+".6tx",pwd,eqFileLoc)
-    moveFile(eq6file+".6t",pwd,eqFileLoc)
-    moveFile(eq6file+".6p",pwd,eqFileLoc)
-    moveFile(eq6file+".6bb",pwd,eqFileLoc)
-    moveFile(eq6file+".6ba",pwd,eqFileLoc)
 
-    #print("exit: " + str(status))
-    return status
-
- 
 def runModel(tempK,Ppascal,name,ind):
     '''
-        Obsolete
+        Run EQ3NR and then EQ6 for one grid cell.
+        Returns True on success, False if EQ3NR did not converge (EQ6 is then not run).
+        Raises ExternalToolError if either program fails otherwise; records a warning
+        if EQ6 could not complete its reaction path.
     '''
     P = Ppascal*10**-5 # convert to bars
     temp=tempK-273.15
-    
+
     eqfile=name+ind
     eq3ifile=eqFileLoc+name+ind+".3i"
     eq3pfile=eqFileLoc+name+ind+".3p"
     eq6ifile=eqFileLoc+name+ind+".6i"
-    
+
     updateTemp3i(temp,eq3ifile)
     updateTemp6i(temp,eq6ifile)
     updatePress3i(P,eq3ifile)
     updatePress6i(P,eq6ifile)
 
-    db500="500.d1"
-    db1kb="1kb.d1"
-    db2kb="2kb.d1"
-    db5kb="5kb.d1"
-    #pwd="/Users/samuelcourville/Documents/JPL/combinedModel/"
-    #pwd="/Users/samuelcourville/Documents/JPL/combinedModel/aqueous/"
-    pwd = modDir
-    
-    dbStr='5kb.d1'
-    if P<500:
-        dbStr='500.d1'
-    elif P<1500:
-        dbStr='1kb.d1'
-    elif P<2500:
-        dbStr='2kb.d1'
+    dbStr = _db_for_pressure(P)
+    _clear_outputs(eqfile)
 
-    if platform.system() == "Windows":
-        status = os.system(eq3_ex +" "+eq36_db_dir+dbStr+" "+eq3ifile)
-    else:
-        status = os.system(eq3_ex + " " + eq36_db_dir + dbStr + " " + eq3ifile + " > /dev/null")
-    moveFile(eqfile+".3p",pwd,eqFileLoc)
-    moveFile(eqfile+".3o",pwd,eqFileLoc)
+    _run_tool(eq3_ex, eq36_db_dir+dbStr, eq3ifile, _timeout("eq3"), "EQ3NR", eqfile)
+    moveFile(eqfile+".3p",modDir,eqFileLoc, required=True)
+    moveFile(eqfile+".3o",modDir,eqFileLoc, required=True)
+    moveFile(eqfile+".3ib",modDir,eqFileLoc)
+    if not _check_eq3(eqfile, P, temp):
+        return False
+
     copyPickup(eq6ifile,eq3pfile)
-    if platform.system() == "Windows":
-        status = os.system(eq6_ex +" "+eq36_db_dir+dbStr+" "+eq6ifile)
-    else:
-        status = os.system(eq6_ex + " " + eq36_db_dir + dbStr + " " + eq6ifile + " > /dev/null")
-    moveFile(eqfile+".6o",pwd,eqFileLoc)
-    moveFile(eqfile+".6tx",pwd,eqFileLoc)
-    moveFile(eqfile+".6t",pwd,eqFileLoc)
-    moveFile(eqfile+".6p",pwd,eqFileLoc)
-    moveFile(eqfile+".6bb",pwd,eqFileLoc)
-    moveFile(eqfile+".6ba",pwd,eqFileLoc)
-    
-    #print("exit: " + str(status))
-    return status
+    _run_tool(eq6_ex, eq36_db_dir+dbStr, eq6ifile, _timeout("eq6"), "EQ6", eqfile)
+    moveFile(eqfile+".6o",modDir,eqFileLoc, required=True)
+    for ext in (".6tx", ".6t", ".6p", ".6bb", ".6ba", ".6ib"):
+        moveFile(eqfile+ext,modDir,eqFileLoc)
+    _check_eq6(eqfile, P, temp)
+    return True
 
 def updateAQ(H2,Cl, dir):
     '''
@@ -495,8 +556,8 @@ def extractAq(N,name):
                     countdown=5
                     count = count+1
 
-    except FileNotFoundError:
-        print('sucks to suck')
+    except FileNotFoundError as e:
+        raise ExternalToolError(f"EQ6 output '{eqFileLoc+name}.6o' not found") from e
     return mAq, aAq
 
 def extractFug(N,name):
@@ -531,8 +592,8 @@ def extractFug(N,name):
                     countdown=5
                     count = count+1
 
-    except FileNotFoundError:
-        print('sucks to suck')
+    except FileNotFoundError as e:
+        raise ExternalToolError(f"EQ6 output '{eqFileLoc+name}.6o' not found") from e
     return fugs
 
 def extractEnd(diction):
@@ -559,26 +620,26 @@ def updateSpecialReactantElement(El,value,fname):
         Updates the elemental abundance of one element of an EQ6 special reactant
     '''
     filename=fname
-    try:
-        with open(filename, 'r') as file:
-            lines = file.readlines()
-        
-        for i, line in enumerate(lines):
-            if "|--->|"+El+" " in line and "(uesri(i,n), cesri(i,n))" in line:
+    with open(filename, 'r') as file:
+        lines = file.readlines()
 
-                # Replace the numeric value with the new value
-                if len(El)>1:
-                    new_line = "|--->|"+El+"      |"+"{:0.16e}".format(value)+"| (uesri(i,n), cesri(i,n))                |\n"
-                else:
-                    new_line = "|--->|"+El+"       |"+"{:0.16e}".format(value)+"| (uesri(i,n), cesri(i,n))                |\n"
-                # Update the line in the list of lines
-                lines[i] = new_line
+    found = False
+    for i, line in enumerate(lines):
+        if "|--->|"+El+" " in line and "(uesri(i,n), cesri(i,n))" in line:
+            # Replace the numeric value with the new value
+            if len(El)>1:
+                new_line = "|--->|"+El+"      |"+"{:0.16e}".format(value)+"| (uesri(i,n), cesri(i,n))                |\n"
+            else:
+                new_line = "|--->|"+El+"       |"+"{:0.16e}".format(value)+"| (uesri(i,n), cesri(i,n))                |\n"
+            lines[i] = new_line
+            found = True
 
-        with open(filename, 'w') as file:
-            file.writelines(lines)
-        #print(f"Successfully replaced the numeric value with {new_value}.")
-    except Exception as e:
-        print(f"Error: {e}")
+    if not found:
+        raise InputFileError(f"element '{El}' has no special-reactant line in '{filename}' "
+                             f"(add it to aqueous/eq36_files/master.6i)")
+
+    with open(filename, 'w') as file:
+        file.writelines(lines)
 
 
 # Obsoslete
@@ -612,7 +673,12 @@ def updateSpecialReactant(values,ni):
     '''
     name = eqFileLoc+ni+".6i"
     elementList=["H","C","S","N","Mg","Si","Fe","Ca","Na","Al","K","O"]
-    #molVal, nMols=reweightSpecialReactant(values,massW) # DELETE
+    # H2O is the solvent and is intentionally not part of the reactant
+    unknown = sorted(set(values) - set(elementList) - {"H2O"})
+    if unknown:
+        raise InputFileError(
+            f"EQ6 special reactant for {ni} would silently drop {unknown}: only "
+            f"{elementList} are supported (eq36.py elementList and master.6i)")
     for i in elementList:
         if i in values:
             updateSpecialReactantElement(i,values[i],name)
