@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
+
+# Per-cell EQ3/6 working files generated during runs (keep only the templates)
+aqueous/eq36_files/*
+!aqueous/eq36_files/master.3i
+!aqueous/eq36_files/master.6i
+!aqueous/eq36_files/ariel copy.3i
+!aqueous/eq36_files/ariel copy.6i
+# EQ3/6 outputs written to the working directory before being moved
+/*.3o
+/*.3p
+/*.6o
+/*.6p
+/*.6t
+/*.6tx
+/*.6ba
+/*.6bb
+/*.6ib
+/*.3ib
+
+# Scratch regression runs (reference outputs live in regression/reference/)
+regression/outputs/

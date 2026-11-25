@@ -1,0 +1,215 @@
+"""
+Headless driver for WOW regression runs.
+
+Reproduces the Demo.ipynb setup (CI-like Ceres) without Jupyter, records
+per-step wall time and time spent in external codes (Rcrust/Perple_X, EQ3/6),
+and saves the model state in a plain format (numpy + builtin types, no WOW
+classes) so outputs stay loadable after the code is refactored.
+
+Usage:
+    python regression/run_case.py --out regression/outputs/demo50 --steps 200
+"""
+import argparse
+import gzip
+import json
+import os
+import pickle
+import sys
+import time
+import traceback
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MAIN = os.path.dirname(HERE)
+for sub in ["", "thermal", "aqueous", "transport", "rock", "tables", "plotting"]:
+    sys.path.insert(1, os.path.join(MAIN, sub))
+os.chdir(MAIN)  # EQ3/6 writes outputs to cwd; eq36.py expects cwd == main_directory
+
+import matplotlib
+matplotlib.use("Agg")
+
+import WOW  # noqa: E402
+import rockEquil as _rock  # noqa: E402
+import aqStep as _aq  # noqa: E402
+
+YR = 3.1536E7
+
+# ----------------------------------------------------------------------------
+# Instrument external calls
+# ----------------------------------------------------------------------------
+TIMERS = {"rcrust": [0, 0.0], "eq36": [0, 0.0]}
+
+
+def _wrap(module, name, key):
+    orig = getattr(module, name)
+
+    def wrapped(*a, **kw):
+        t0 = time.perf_counter()
+        try:
+            return orig(*a, **kw)
+        finally:
+            TIMERS[key][0] += 1
+            TIMERS[key][1] += time.perf_counter() - t0
+    setattr(module, name, wrapped)
+
+
+_wrap(_rock, "executeRCrust", "rcrust")
+_wrap(_aq, "runModel", "eq36")  # aqStep does `from eq36 import *`
+
+
+# ----------------------------------------------------------------------------
+# Model setup (mirrors Demo.ipynb)
+# ----------------------------------------------------------------------------
+def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr):
+    Radius = 480000
+    planet = WOW.Planet(nr, start_myr * 1e6 * YR, end_myr * 1e6 * YR, Radius,
+                        maxnt, temp_step, press_step)
+    init_Temp = 180
+
+    init_IceComp = {'H': 1 / 9 * 100, 'O': 8 / 9 * 100}
+    init_RockComp = {"H": 4.751, "C": 2.784, "Mg": 7.313, "Al": 0.676,
+                     "Si": 7.746, "S": 4.020, "Ca": 0.693, "Fe": 14.001,
+                     "O": 57.196, "Na": 0.403, "N": 0.417}
+    ICE_frac = 0.001
+    for k in init_RockComp:
+        init_RockComp[k] *= (1.0 - ICE_frac) / 100
+    for k in init_IceComp:
+        init_IceComp[k] *= ICE_frac / 100
+    init_RockComp["IOM"] = 0
+
+    dilution = 0.20
+    Al_tot = (1 - dilution) * 8370e-6
+    K_tot = (1 - dilution) * 559e-6
+    U_tot = (1 - dilution) * 0.00816e-6
+    Th_tot = (1 - dilution) * 0.0298e-6
+    init_Radio = {
+        'Al26': Al_tot * 5e-5,
+        'K40': WOW.calcOriginAbundance(K_tot * 0.0119 / 100, "K40"),
+        'U235': WOW.calcOriginAbundance(U_tot * 0.71 / 100, "U235"),
+        'U238': WOW.calcOriginAbundance(U_tot * (1 - 0.71 / 100), "U238"),
+        'Th232': WOW.calcOriginAbundance(Th_tot, "Th232"),
+    }
+
+    rho = 9.38e20 / (4.0 / 3.0 * np.pi * Radius ** 3)
+    planet.initialize_comp("ceres", init_IceComp, init_RockComp, init_Radio,
+                           init_Temp, rho, 0.5, 1000)
+    return planet
+
+
+# ----------------------------------------------------------------------------
+# Output
+# ----------------------------------------------------------------------------
+SCALARS = ["Temp", "Press", "Dens", "TCond", "Cp", "Porosity", "Celltype",
+           "pH", "pH2", "Top", "Bot", "Mass", "latentHeat", "latentFreeze",
+           "lastEquil", "lastEnthalpy"]
+DICTS = ["RockComp", "AqComp", "IceComp", "RIComp", "AqSpec", "AqMin", "AqGas"]
+
+
+def _plain(v):
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (np.floating, np.integer)):
+        return v.item()
+    if isinstance(v, np.ndarray):
+        return [_plain(x) for x in v.tolist()]
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    return v
+
+
+def save(planet, nrows, out, meta):
+    os.makedirs(out, exist_ok=True)
+    arrs = {"times": np.asarray(planet.times[:nrows], dtype=float)}
+    for att in SCALARS:
+        a = np.full((nrows, planet.nr), np.nan)
+        for j in range(nrows):
+            for i in range(planet.nr):
+                v = getattr(planet.grid[j, i], att)
+                # cell.pH holds EQ6's whole reaction-path array; keep the end state
+                if np.ndim(v) > 0:
+                    v = np.asarray(v).ravel()
+                    v = v[-1] if v.size else np.nan
+                try:
+                    a[j, i] = float(v)
+                except (TypeError, ValueError):
+                    pass
+        arrs[att] = a
+    np.savez_compressed(os.path.join(out, "scalars.npz"), **arrs)
+
+    dicts = {att: [[_plain(getattr(planet.grid[j, i], att))
+                    for i in range(planet.nr)] for j in range(nrows)]
+             for att in DICTS}
+    dicts["RockPhases"] = [[_plain(list(planet.grid[j, i].RockPhases))
+                            for i in range(planet.nr)] for j in range(nrows)]
+    dicts["pH_path"] = [[_plain(np.atleast_1d(planet.grid[j, i].pH))
+                         for i in range(planet.nr)] for j in range(nrows)]
+    with gzip.open(os.path.join(out, "dicts.pkl.gz"), "wb") as f:
+        pickle.dump(dicts, f, protocol=4)
+
+    with open(os.path.join(out, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=2)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--out", required=True)
+    p.add_argument("--nr", type=int, default=50)
+    p.add_argument("--press-step", type=int, default=10)
+    p.add_argument("--temp-step", type=float, default=15)
+    p.add_argument("--steps", type=int, default=200, help="max time steps")
+    p.add_argument("--start-myr", type=float, default=4.5)
+    p.add_argument("--end-myr", type=float, default=4567)
+    args = p.parse_args()
+
+    planet = build_demo(args.nr, args.steps + 1, args.temp_step,
+                        args.press_step, args.start_myr, args.end_myr)
+
+    step_log = []
+    status, err = "ok", None
+    k = 0
+    t_start = time.perf_counter()
+    try:
+        while planet.times[-1] < planet.endTime and k < planet.nt - 1:
+            t0 = time.perf_counter()
+            c0 = {key: tuple(v) for key, v in TIMERS.items()}
+            planet.timeStep(k)
+            step_log.append({
+                "k": k,
+                "t_myr": planet.times[k] / YR / 1e6,
+                "wall_s": time.perf_counter() - t0,
+                "rcrust_calls": TIMERS["rcrust"][0] - c0["rcrust"][0],
+                "rcrust_s": TIMERS["rcrust"][1] - c0["rcrust"][1],
+                "eq36_calls": TIMERS["eq36"][0] - c0["eq36"][0],
+                "eq36_s": TIMERS["eq36"][1] - c0["eq36"][1],
+                "n_fluid": int(sum(planet.grid[k + 1, i].Celltype == 2
+                                   for i in range(planet.nr))),
+                "Tmax": float(max(planet.grid[k + 1, i].Temp
+                                  for i in range(planet.nr))),
+            })
+            s = step_log[-1]
+            print(f"step {k:5d}  t={s['t_myr']:9.3f} Myr  wall={s['wall_s']:6.1f}s  "
+                  f"rcrust={s['rcrust_calls']:2d}/{s['rcrust_s']:5.1f}s  "
+                  f"eq36={s['eq36_calls']:3d}/{s['eq36_s']:5.1f}s  "
+                  f"fluid={s['n_fluid']:3d}  Tmax={s['Tmax']:7.1f}", flush=True)
+            k += 1
+    except BaseException as e:  # keep partial output for crash diagnosis
+        status, err = "crashed", traceback.format_exc()
+        print(err, file=sys.stderr)
+        if isinstance(e, KeyboardInterrupt):
+            status = "interrupted"
+
+    nrows = k + 1  # rows 0..k are populated
+    meta = {"args": vars(args), "status": status, "error": err,
+            "steps_completed": k, "wall_total_s": time.perf_counter() - t_start,
+            "timers": TIMERS, "step_log": step_log,
+            "rcrust_dir": WOW.rcrust_directory,
+            "eq36_bin_dir": WOW.eq36_bin_directory,
+            "eq36_db_dir": WOW.eq36_db_directory}
+    save(planet, nrows, args.out, meta)
+    print(f"{status}: {k} steps, {meta['wall_total_s']:.0f} s. Saved to {args.out}")
+    sys.exit(0 if status == "ok" else 1)
+
+
+if __name__ == "__main__":
+    main()

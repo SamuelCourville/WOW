@@ -1,0 +1,74 @@
+# Regression baseline
+
+`reference/demo50_200/` is the behavior of the code **before any refactoring**:
+the Demo.ipynb configuration (CI-like Ceres, nr=50, PressStep=10, TempStep=15 K,
+start 4.5 Myr) run for 200 time steps (to ~191 Myr). Any change that is not meant
+to alter results must reproduce it exactly; changes that do alter results should
+be explained against it.
+
+The code is deterministic: two independent runs agree bit-for-bit in every field.
+
+## Run and compare
+
+```bash
+cd WOW                          # this repository
+../.venv/bin/python regression/run_case.py --out regression/outputs/mytest --steps 200
+../.venv/bin/python regression/compare.py regression/reference/demo50_200 regression/outputs/mytest --rtol 0
+```
+
+`run_case.py` logs wall time per step and time spent in Rcrust/Perple_X and EQ3/6
+(`meta.json` → `step_log`, `timers`). If the model crashes, the partial run and the
+traceback are still saved. Outputs are plain numpy/pickled builtins (no WOW
+classes), so they stay loadable after refactoring.
+
+Runs share the Rcrust project file and the `aqueous/eq36_files/` working files, so
+**do not run two cases at the same time**.
+
+Baseline cost: ~345 s for 200 steps (~4.5 s per Perple_X call, ~0.65 s per EQ3/6 call).
+
+## Environment used for the reference (Nov 2026, Apple Silicon)
+
+| Component | Location / version |
+|---|---|
+| Python | `../.venv` (Python 3.14; numpy, scipy, matplotlib, pandas, molmass, rpy2) |
+| R | Homebrew R 4.6.2 |
+| Rcrust | `../Rcrust/Rcrust` (version 2019-12-04) |
+| Perple_X | meemum 6.9.1, x86_64 (`rock/Rcrust/data/meemum`, run via Rosetta), installed as `data/meemum691_x86` |
+| Thermodynamic data | `DEW17HP622ver_elements_687_20191107.dat`, symlinked as `data/dew17_687.dat` |
+| Solution models / options | `solution_model_690.dat` → `data/sm690.dat`; `perplex_option_687_20191118_v15.dat` → `data/opt687v15.dat` |
+| EQ3/6 | 39alpha `eq36` build at `../eq36/build/release/` with `aqueous/eq3_6/db/alphja39DBs` |
+
+### Setup notes / gotchas
+
+- **Perple_X truncates file paths at 100 characters.** Rcrust passes absolute paths,
+  so data files get short names in `Rcrust/data/` (see table) and the installed
+  `Projects/WOW/Inputs/WOW.txt` points at those names.
+- **Rcrust headless mode** calls `install.packages()` for GUI packages (shiny,
+  raster, rgeos) and fails without a CRAN mirror. `Rcrust/code/main.r` is patched to
+  load them only when the GUI is launched (original kept as `main.r.orig`).
+- **The bundled EQ3/6 binaries** (`aqueous/eq3_6/bin`) link Homebrew's
+  `gcc/current/libgfortran`; with GCC 16 they hit a Fortran format error and then
+  spin at 100% CPU instead of exiting. The 39alpha `eq36` build gives the same
+  results (checked on identical inputs: same pH, same messages, differences
+  ~1e-18), so it is used instead.
+- EQ3/6 writes outputs to the current directory; `run_case.py` changes into this
+  repository before running.
+- Directory locations are set at the top of `WOW.py` and can be overridden with
+  `WOW_RCRUST_DIR`, `WOW_EQ36_BIN_DIR`, `WOW_EQ36_DB_DIR`.
+
+## Cross-check against Demo.ipynb's saved figures
+
+Qualitatively the same: radius grows 476 → ~505 km at ~15 Myr, ocean forms at
+~17 Myr, ice shell appears ~100 Myr, interior ~305–350 K over 10–100 Myr.
+Rock–water pH at depth index 35: 8.71 at 20 Myr (Demo ~8.7), 8.46 at 46 Myr
+(Demo ~8.45), drifting to ~7.8 by 190 Myr (Demo ~7.7–8.2).
+
+## Known behaviors captured in the baseline (not yet fixed, on purpose)
+
+- Ocean cells (43–48) are essentially H2O + N + the hard-coded Cl, giving an
+  HCl-like solution (pH ≈ 1.7–1.9); EQ6 reports "critical redox instability" and
+  "Reaction path tracing has failed". The Demo notebook never plotted ocean cells.
+- The time step is a fixed 0.1 Myr until 5 Myr, then jumps to ~5.9 Myr in one step
+  during peak 26Al heating (Tmax 196 → 305 K in a single step).
+- `cell.pH` stores EQ6's full reaction-path pH array; `scalars.npz` keeps its last
+  value and `dicts.pkl.gz["pH_path"]` keeps the whole array.

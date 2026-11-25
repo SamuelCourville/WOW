@@ -1,8 +1,14 @@
 ######################################################################
-#Update these directories:
-main_directory = "/Users/samuelcourville/Documents/JPL/combinedModel/"
-rcrust_directory = "/Users/samuelcourville/Documents/JPL/Perplex/Rcrust/"
-eq36_directory = "/Users/samuelcourville/Documents/JPL/combinedModel/aqueous/eq3_6/"
+# Directory configuration.
+# Defaults assume the layout  <parent>/WOW (this repo), <parent>/Rcrust/Rcrust,
+# <parent>/eq36 (39alpha EQ3/6 build). Override any of them with environment
+# variables WOW_RCRUST_DIR, WOW_EQ36_BIN_DIR, WOW_EQ36_DB_DIR.
+import os as _os
+main_directory = _os.path.dirname(_os.path.abspath(__file__)) + "/"
+_parent = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))) + "/"
+rcrust_directory = _os.environ.get("WOW_RCRUST_DIR", _parent + "Rcrust/Rcrust/")
+eq36_bin_directory = _os.environ.get("WOW_EQ36_BIN_DIR", _parent + "eq36/build/release/")
+eq36_db_directory = _os.environ.get("WOW_EQ36_DB_DIR", main_directory + "aqueous/eq3_6/db/alphja39DBs/")
 ######################################################################
 
 

@@ -1,0 +1,600 @@
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /Users/samuelcourville/Documents/research/WOW/.venv, got /Users/samuelcourville/Documents/research/WOW/WOW/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /Users/samuelcourville/Documents/research/WOW/.venv, got /Users/samuelcourville/Documents/research/WOW/WOW/../.venv
+Error importing in API mode: ImportError("dlopen(/Users/samuelcourville/Documents/research/WOW/.venv/lib/python3.14/site-packages/_rinterface_cffi_api.abi3.so, 0x0002): Library not loaded: /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.dylib\n  Referenced from: <9F0E20C3-D782-31B5-943E-66F62BCE77E8> /Users/samuelcourville/Documents/research/WOW/.venv/lib/python3.14/site-packages/_rinterface_cffi_api.abi3.so\n  Reason: tried: '/Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.dylib' (no such file), '/System/Volumes/Preboot/Cryptexes/OS/Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.dylib' (no such file), '/Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.dylib' (no such file)")
+Trying to import in ABI mode.
+Step 0 out of 201
+step     0  t=    4.500 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  180.0
+step     1  t=    4.600 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  183.3
+step     2  t=    4.700 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  186.2
+step     3  t=    4.800 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  189.0
+step     4  t=    4.900 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  191.4
+step     5  t=    5.000 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  193.7
+step     6  t=    5.100 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  195.7
+step     7  t=   11.033 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  0  Tmax=  305.4
+There were 16 warnings (use warnings() to see them)
+There were 16 warnings (use warnings() to see them)
+There were 16 warnings (use warnings() to see them)
+There were 16 warnings (use warnings() to see them)
+There were 16 warnings (use warnings() to see them)
+step     8  t=   16.965 Myr  wall=  23.3s  rcrust= 5/ 23.3s  eq36=  0/  0.0s  fluid=  6  Tmax=  308.4
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+At line 58 of file ../../src/eqlibu/rdd2lh.f90 (unit = 37, file = 'ceres29.6ib')
+Fortran runtime error: End of file
+
+Error termination. Backtrace:
+#0  0x103328403
+#1  0x103328fd7
+#2  0x1033298ab
+#3  0x1034461b3
+#4  0x103446717
+#5  0x103442cc3
+#6  0x10344761b
+#7  0x103448b0b
+#8  0x102d6e2ab
+#9  0x102ca3a33
+#10  0x102c177ef
+#11  0x102d84b9f
+mv: /Users/samuelcourville/Documents/research/WOW/WOW/ceres29.6tx: No such file or directory
+mv: /Users/samuelcourville/Documents/research/WOW/WOW/ceres29.6t: No such file or directory
+mv: /Users/samuelcourville/Documents/research/WOW/WOW/ceres29.6p: No such file or directory
+mv: /Users/samuelcourville/Documents/research/WOW/WOW/ceres29.6bb: No such file or directory
+mv: /Users/samuelcourville/Documents/research/WOW/WOW/ceres29.6ba: No such file or directory
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step     9  t=   20.361 Myr  wall=  18.8s  rcrust= 0/  0.0s  eq36= 29/ 18.5s  fluid=  6  Tmax=  310.4
+step    10  t=   23.281 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  312.1
+step    11  t=   26.204 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  313.7
+step    12  t=   29.132 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  315.4
+step    13  t=   32.062 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  317.1
+step    14  t=   34.996 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  318.8
+step    15  t=   37.934 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  320.5
+step    16  t=   40.875 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  322.1
+There were 16 warnings (use warnings() to see them)
+There were 16 warnings (use warnings() to see them)
+There were 16 warnings (use warnings() to see them)
+step    17  t=   43.819 Myr  wall=  13.6s  rcrust= 3/ 13.6s  eq36=  0/  0.0s  fluid=  6  Tmax=  323.8
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    18  t=   44.580 Myr  wall=  12.2s  rcrust= 0/  0.0s  eq36= 19/ 12.0s  fluid=  6  Tmax=  323.8
+step    19  t=   45.340 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  323.8
+step    20  t=   46.099 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  323.8
+step    21  t=   46.858 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  323.8
+step    22  t=   47.617 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  323.8
+There were 16 warnings (use warnings() to see them)
+step    23  t=   48.376 Myr  wall=   4.5s  rcrust= 1/  4.5s  eq36=  0/  0.0s  fluid=  6  Tmax=  328.2
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    24  t=   49.136 Myr  wall=  12.2s  rcrust= 0/  0.0s  eq36= 19/ 12.0s  fluid=  6  Tmax=  328.7
+step    25  t=   49.895 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  329.3
+step    26  t=   50.654 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  329.9
+step    27  t=   51.413 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  330.6
+step    28  t=   52.172 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  331.2
+step    29  t=   52.931 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  331.8
+step    30  t=   53.691 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  332.4
+step    31  t=   54.450 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  333.0
+step    32  t=   55.209 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  333.6
+step    33  t=   55.968 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  334.2
+step    34  t=   56.727 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  334.8
+step    35  t=   57.486 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  335.3
+step    36  t=   58.246 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  335.9
+step    37  t=   59.005 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  336.5
+step    38  t=   59.764 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  337.0
+step    39  t=   60.523 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  337.6
+step    40  t=   61.282 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  338.1
+step    41  t=   62.041 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  338.6
+step    42  t=   62.800 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  339.2
+step    43  t=   63.560 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  339.7
+step    44  t=   64.319 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  340.2
+step    45  t=   65.078 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  6  Tmax=  340.7
+step    46  t=   65.837 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  341.2
+step    47  t=   66.596 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  341.7
+There were 16 warnings (use warnings() to see them)
+step    48  t=   67.355 Myr  wall=   4.5s  rcrust= 1/  4.5s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.2
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    49  t=   68.115 Myr  wall=  11.7s  rcrust= 0/  0.0s  eq36= 18/ 11.5s  fluid=  5  Tmax=  342.8
+There were 16 warnings (use warnings() to see them)
+step    50  t=   68.874 Myr  wall=   4.4s  rcrust= 1/  4.4s  eq36=  0/  0.0s  fluid=  5  Tmax=  343.3
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    51  t=   69.633 Myr  wall=  11.9s  rcrust= 0/  0.0s  eq36= 18/ 11.7s  fluid=  5  Tmax=  343.1
+step    52  t=   70.392 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  343.0
+step    53  t=   71.151 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.8
+step    54  t=   71.910 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.7
+step    55  t=   72.670 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.5
+step    56  t=   73.430 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.4
+step    57  t=   74.190 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.2
+step    58  t=   74.951 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.1
+step    59  t=   75.712 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.0
+step    60  t=   76.473 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.2
+step    61  t=   77.235 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  342.8
+step    62  t=   77.997 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  343.4
+step    63  t=   78.760 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  344.1
+step    64  t=   79.523 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  344.7
+There were 16 warnings (use warnings() to see them)
+step    65  t=   80.286 Myr  wall=   4.4s  rcrust= 1/  4.3s  eq36=  0/  0.0s  fluid=  5  Tmax=  345.4
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    66  t=   81.050 Myr  wall=  11.9s  rcrust= 0/  0.0s  eq36= 18/ 11.7s  fluid=  5  Tmax=  345.2
+step    67  t=   81.815 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  345.0
+step    68  t=   82.580 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  344.9
+step    69  t=   83.345 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  344.7
+step    70  t=   84.111 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  344.6
+There were 16 warnings (use warnings() to see them)
+step    71  t=   84.878 Myr  wall=   4.5s  rcrust= 1/  4.5s  eq36=  0/  0.0s  fluid=  5  Tmax=  344.6
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    72  t=   85.648 Myr  wall=  11.9s  rcrust= 0/  0.0s  eq36= 18/ 11.7s  fluid=  5  Tmax=  345.0
+step    73  t=   86.419 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  345.3
+step    74  t=   87.190 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  345.7
+There were 16 warnings (use warnings() to see them)
+step    75  t=   87.962 Myr  wall=   4.4s  rcrust= 1/  4.4s  eq36=  0/  0.0s  fluid=  5  Tmax=  346.0
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    76  t=   88.752 Myr  wall=  11.9s  rcrust= 0/  0.0s  eq36= 18/ 11.7s  fluid=  5  Tmax=  346.3
+step    77  t=   89.541 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  346.8
+step    78  t=   90.330 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  347.3
+step    79  t=   91.119 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  347.8
+step    80  t=   91.909 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  348.2
+step    81  t=   92.698 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  348.7
+step    82  t=   93.487 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  349.2
+step    83  t=   94.276 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  349.7
+step    84  t=   95.066 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  350.3
+step    85  t=   95.855 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  350.8
+step    86  t=   96.644 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  351.4
+step    87  t=   97.435 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  351.9
+step    88  t=   98.225 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  352.5
+step    89  t=   99.016 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  353.3
+step    90  t=   99.806 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  354.1
+There were 16 warnings (use warnings() to see them)
+step    91  t=  100.597 Myr  wall=   4.3s  rcrust= 1/  4.3s  eq36=  0/  0.0s  fluid=  5  Tmax=  354.9
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    92  t=  101.389 Myr  wall=  11.9s  rcrust= 0/  0.0s  eq36= 18/ 11.7s  fluid=  5  Tmax=  355.6
+step    93  t=  102.180 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  356.4
+step    94  t=  102.972 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  357.2
+step    95  t=  103.764 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  357.9
+There were 16 warnings (use warnings() to see them)
+step    96  t=  104.557 Myr  wall=   4.3s  rcrust= 1/  4.3s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.7
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step    97  t=  105.350 Myr  wall=  11.9s  rcrust= 0/  0.0s  eq36= 18/ 11.7s  fluid=  5  Tmax=  358.6
+step    98  t=  106.143 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.4
+step    99  t=  106.937 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.3
+step   100  t=  107.731 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.1
+step   101  t=  108.526 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.0
+step   102  t=  109.321 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  357.9
+step   103  t=  110.117 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  357.9
+There were 16 warnings (use warnings() to see them)
+step   104  t=  110.913 Myr  wall=   4.4s  rcrust= 1/  4.4s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.7
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   105  t=  111.714 Myr  wall=  12.2s  rcrust= 0/  0.0s  eq36= 18/ 12.0s  fluid=  5  Tmax=  358.6
+step   106  t=  112.516 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.4
+There were 16 warnings (use warnings() to see them)
+step   107  t=  113.318 Myr  wall=   4.4s  rcrust= 1/  4.4s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.3
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   108  t=  114.133 Myr  wall=  12.0s  rcrust= 0/  0.0s  eq36= 18/ 11.8s  fluid=  5  Tmax=  358.1
+step   109  t=  114.948 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.1
+step   110  t=  115.763 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.0
+step   111  t=  116.578 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  357.9
+step   112  t=  117.393 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.3
+step   113  t=  118.208 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  358.8
+step   114  t=  119.022 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  359.4
+step   115  t=  119.837 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  360.2
+step   116  t=  120.652 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  361.0
+step   117  t=  121.467 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  361.9
+step   118  t=  122.282 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  5  Tmax=  362.9
+step   119  t=  123.097 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  363.9
+step   120  t=  123.913 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  364.9
+step   121  t=  124.729 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  365.8
+step   122  t=  125.545 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  366.8
+step   123  t=  126.362 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  367.7
+step   124  t=  127.178 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  368.7
+step   125  t=  127.995 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  369.6
+step   126  t=  128.813 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  370.6
+There were 16 warnings (use warnings() to see them)
+step   127  t=  129.631 Myr  wall=   4.4s  rcrust= 1/  4.4s  eq36=  0/  0.0s  fluid=  4  Tmax=  371.5
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   128  t=  130.449 Myr  wall=  11.5s  rcrust= 0/  0.0s  eq36= 17/ 11.3s  fluid=  4  Tmax=  371.4
+step   129  t=  131.268 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  371.4
+step   130  t=  132.088 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  371.3
+step   131  t=  132.907 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  371.2
+step   132  t=  133.728 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  371.7
+step   133  t=  134.548 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  372.4
+step   134  t=  135.370 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.2
+There were 16 warnings (use warnings() to see them)
+step   135  t=  136.191 Myr  wall=   4.3s  rcrust= 1/  4.3s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.9
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   136  t=  137.021 Myr  wall=  11.2s  rcrust= 0/  0.0s  eq36= 17/ 11.0s  fluid=  4  Tmax=  373.7
+There were 16 warnings (use warnings() to see them)
+There were 16 warnings (use warnings() to see them)
+step   137  t=  137.851 Myr  wall=   8.5s  rcrust= 2/  8.5s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.6
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   138  t=  138.691 Myr  wall=  11.2s  rcrust= 0/  0.0s  eq36= 17/ 11.0s  fluid=  4  Tmax=  373.4
+step   139  t=  139.531 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.3
+step   140  t=  140.371 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.2
+step   141  t=  141.211 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.1
+step   142  t=  142.050 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.0
+step   143  t=  142.890 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.4
+step   144  t=  143.730 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  373.8
+step   145  t=  144.569 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  374.3
+step   146  t=  145.409 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  375.1
+step   147  t=  146.249 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  375.9
+step   148  t=  147.089 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  376.6
+step   149  t=  147.928 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  377.5
+step   150  t=  148.768 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  378.4
+step   151  t=  149.609 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  379.3
+step   152  t=  150.450 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  380.2
+step   153  t=  151.291 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  381.1
+step   154  t=  152.132 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  382.0
+step   155  t=  152.974 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  382.9
+step   156  t=  153.816 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  383.8
+step   157  t=  154.659 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  384.7
+step   158  t=  155.502 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  385.6
+There were 16 warnings (use warnings() to see them)
+step   159  t=  156.346 Myr  wall=   4.3s  rcrust= 1/  4.3s  eq36=  0/  0.0s  fluid=  4  Tmax=  386.5
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   160  t=  157.190 Myr  wall=  11.2s  rcrust= 0/  0.0s  eq36= 17/ 11.0s  fluid=  4  Tmax=  386.4
+step   161  t=  158.034 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  386.3
+step   162  t=  158.879 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  386.6
+step   163  t=  159.725 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  387.2
+step   164  t=  160.571 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.0
+step   165  t=  161.417 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.7
+There were 16 warnings (use warnings() to see them)
+step   166  t=  162.264 Myr  wall=   4.3s  rcrust= 1/  4.3s  eq36=  0/  0.0s  fluid=  4  Tmax=  389.5
+There were 16 warnings (use warnings() to see them)
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   167  t=  163.120 Myr  wall=  15.3s  rcrust= 1/  4.2s  eq36= 17/ 11.0s  fluid=  4  Tmax=  389.3
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   168  t=  163.985 Myr  wall=  11.2s  rcrust= 0/  0.0s  eq36= 17/ 11.0s  fluid=  4  Tmax=  389.2
+step   169  t=  164.851 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  389.0
+step   170  t=  165.717 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.9
+step   171  t=  166.583 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.8
+step   172  t=  167.448 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.7
+step   173  t=  168.314 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.6
+step   174  t=  169.180 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.6
+step   175  t=  170.046 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.5
+step   176  t=  170.912 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  388.6
+step   177  t=  171.779 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  389.0
+step   178  t=  172.646 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  389.4
+step   179  t=  173.513 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  389.8
+step   180  t=  174.381 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  390.5
+step   181  t=  175.248 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  391.3
+step   182  t=  176.116 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  392.0
+step   183  t=  176.984 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  392.7
+step   184  t=  177.853 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  393.5
+step   185  t=  178.722 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  394.3
+step   186  t=  179.591 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  395.1
+step   187  t=  180.460 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  395.9
+step   188  t=  181.329 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  396.7
+step   189  t=  182.199 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  397.6
+step   190  t=  183.069 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  398.4
+step   191  t=  183.940 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  399.2
+step   192  t=  184.810 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  400.1
+There were 16 warnings (use warnings() to see them)
+step   193  t=  185.681 Myr  wall=   4.1s  rcrust= 1/  4.1s  eq36=  0/  0.0s  fluid=  4  Tmax=  401.0
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG
+step   194  t=  186.554 Myr  wall=  11.1s  rcrust= 0/  0.0s  eq36= 17/ 10.9s  fluid=  4  Tmax=  401.4
+step   195  t=  187.428 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  402.1
+step   196  t=  188.302 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  402.8
+step   197  t=  189.177 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  403.6
+step   198  t=  190.052 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  404.4
+step   199  t=  190.927 Myr  wall=   0.0s  rcrust= 0/  0.0s  eq36=  0/  0.0s  fluid=  4  Tmax=  405.3
+ok: 200 steps, 345 s. Saved to regression/reference/demo50_200
