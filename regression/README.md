@@ -36,10 +36,10 @@ at nr=50 and nr=101). At nr=101 / PressStep=5, 200 steps take ~104 s (was ~198 s
 |---|---|
 | Python | `../.venv` (Python 3.14; numpy, scipy, matplotlib, pandas, molmass, rpy2) |
 | R | Homebrew R 4.6.2 |
-| Rcrust | `../Rcrust/Rcrust` (version 2019-12-04) |
-| Perple_X | meemum 6.9.1, x86_64 (`rock/Rcrust/data/meemum`, run via Rosetta), installed as `data/meemum691_x86` |
-| Thermodynamic data | `DEW17HP622ver_elements_687_20191107.dat`, symlinked as `data/dew17_687.dat` |
-| Solution models / options | `solution_model_690.dat` → `data/sm690.dat`; `perplex_option_687_20191118_v15.dat` → `data/opt687v15.dat` |
+| Rcrust | `../Rcrust/Rcrust` (version 2019-12-04); no longer used since the direct MEEMUM interface (`rock/perplex.py`) |
+| Perple_X | meemum 6.9.1, x86_64 (`rock/Rcrust/data/meemum`, run via Rosetta) |
+| Thermodynamic data | `rock/Rcrust/data/DEW17HP622ver_elements_687_20191107.dat` |
+| Solution models / options | `rock/Rcrust/data/solution_model_690.dat`, `perplex_option_687_20191118_v15.dat` |
 | EQ3/6 | 39alpha `eq36` build at `../eq36/build/release/` with `aqueous/eq3_6/db/alphja39DBs` |
 
 ### Setup notes / gotchas

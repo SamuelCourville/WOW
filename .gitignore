@@ -23,3 +23,6 @@ aqueous/eq36_files/*
 
 # Scratch regression runs (reference outputs live in regression/reference/)
 regression/outputs/
+
+# Perple_X (MEEMUM) working directories
+rock/perplex_work/

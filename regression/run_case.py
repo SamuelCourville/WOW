@@ -2,7 +2,7 @@
 Headless driver for WOW regression runs.
 
 Reproduces the Demo.ipynb setup (CI-like Ceres) without Jupyter, records
-per-step wall time and time spent in external codes (Rcrust/Perple_X, EQ3/6),
+per-step wall time and time spent in external codes (Perple_X, EQ3/6),
 and saves the model state in a plain format (numpy + builtin types, no WOW
 classes) so outputs stay loadable after the code is refactored.
 
@@ -31,7 +31,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import WOW  # noqa: E402
-import rockEquil as _rock  # noqa: E402
+import perplex as _px  # noqa: E402
 import aqStep as _aq  # noqa: E402
 import diagnostics  # noqa: E402
 
@@ -42,7 +42,7 @@ YR = 3.1536E7
 # ----------------------------------------------------------------------------
 # [number of calls, summed seconds]. eq36 is summed over calls that may run in
 # parallel; eq36_wall is the elapsed time of the batches that contain them.
-TIMERS = {"rcrust": [0, 0.0], "eq36": [0, 0.0], "eq36_wall": [0, 0.0]}
+TIMERS = {"perplex": [0, 0.0], "eq36": [0, 0.0], "eq36_wall": [0, 0.0]}
 _LOCK = threading.Lock()
 
 
@@ -60,7 +60,7 @@ def _wrap(owner, name, key):
     setattr(owner, name, wrapped)
 
 
-_wrap(_rock, "executeRCrust", "rcrust")
+_wrap(_px, "run_meemum", "perplex")
 _wrap(_aq, "runModel", "eq36")  # aqStep does `from eq36 import *`
 _wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 
@@ -186,8 +186,8 @@ def main():
                 "k": k,
                 "t_myr": planet.times[k] / YR / 1e6,
                 "wall_s": time.perf_counter() - t0,
-                "rcrust_calls": TIMERS["rcrust"][0] - c0["rcrust"][0],
-                "rcrust_s": TIMERS["rcrust"][1] - c0["rcrust"][1],
+                "perplex_calls": TIMERS["perplex"][0] - c0["perplex"][0],
+                "perplex_s": TIMERS["perplex"][1] - c0["perplex"][1],
                 "eq36_calls": TIMERS["eq36"][0] - c0["eq36"][0],
                 "eq36_s": TIMERS["eq36"][1] - c0["eq36"][1],
                 "eq36_wall_s": TIMERS["eq36_wall"][1] - c0["eq36_wall"][1],
@@ -198,7 +198,7 @@ def main():
             })
             s = step_log[-1]
             print(f"step {k:5d}  t={s['t_myr']:9.3f} Myr  wall={s['wall_s']:6.1f}s  "
-                  f"rcrust={s['rcrust_calls']:2d}/{s['rcrust_s']:5.1f}s  "
+                  f"perplex={s['perplex_calls']:2d}/{s['perplex_s']:5.1f}s  "
                   f"eq36={s['eq36_calls']:3d}/{s['eq36_wall_s']:5.1f}s  "
                   f"fluid={s['n_fluid']:3d}  Tmax={s['Tmax']:7.1f}", flush=True)
             k += 1
@@ -214,7 +214,7 @@ def main():
             "timers": TIMERS, "step_log": step_log,
             "diagnostics": diagnostics.summary(),
             "parallel_workers": WOW.parallel_workers,
-            "rcrust_dir": WOW.rcrust_directory,
+            "perplex_meemum": WOW.perplex_meemum, "perplex_files": WOW.perplex_files,
             "eq36_bin_dir": WOW.eq36_bin_directory,
             "eq36_db_dir": WOW.eq36_db_directory}
     save(planet, nrows, args.out, meta)

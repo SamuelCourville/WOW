@@ -1,17 +1,25 @@
 ######################################################################
 # Directory configuration.
-# Defaults assume the layout  <parent>/WOW (this repo), <parent>/Rcrust/Rcrust,
-# <parent>/eq36 (39alpha EQ3/6 build). Override any of them with environment
-# variables WOW_RCRUST_DIR, WOW_EQ36_BIN_DIR, WOW_EQ36_DB_DIR.
+# Defaults assume the layout  <parent>/WOW (this repo) and <parent>/eq36 (39alpha
+# EQ3/6 build). Override with environment variables WOW_EQ36_BIN_DIR, WOW_EQ36_DB_DIR,
+# WOW_MEEMUM.
 import os as _os
 main_directory = _os.path.dirname(_os.path.abspath(__file__)) + "/"
 _parent = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))) + "/"
-rcrust_directory = _os.environ.get("WOW_RCRUST_DIR", _parent + "Rcrust/Rcrust/")
 eq36_bin_directory = _os.environ.get("WOW_EQ36_BIN_DIR", _parent + "eq36/build/release/")
 eq36_db_directory = _os.environ.get("WOW_EQ36_DB_DIR", main_directory + "aqueous/eq3_6/db/alphja39DBs/")
 
+# Perple_X: the MEEMUM executable and its data files
+_perplex_data = main_directory + "rock/Rcrust/data/"
+perplex_meemum = _os.environ.get("WOW_MEEMUM", _perplex_data + "meemum")  # Perple_X 6.9.1 (x86_64)
+perplex_files = {
+    "thermo": _perplex_data + "DEW17HP622ver_elements_687_20191107.dat",
+    "solution": _perplex_data + "solution_model_690.dat",
+    "options": _perplex_data + "perplex_option_687_20191118_v15.dat",
+}
+
 # Seconds before an external program is considered hung and stopped
-external_timeouts = {"rcrust": 600, "eq3": 120, "eq6": 600}
+external_timeouts = {"perplex": 600, "eq3": 120, "eq6": 600}
 
 # How many EQ3/6 runs to execute at the same time (1 = one after another).
 # Results do not depend on this setting.
