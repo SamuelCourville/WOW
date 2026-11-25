@@ -15,6 +15,7 @@ import json
 import os
 import pickle
 import sys
+import threading
 import time
 import traceback
 
@@ -39,24 +40,29 @@ YR = 3.1536E7
 # ----------------------------------------------------------------------------
 # Instrument external calls
 # ----------------------------------------------------------------------------
-TIMERS = {"rcrust": [0, 0.0], "eq36": [0, 0.0]}
+# [number of calls, summed seconds]. eq36 is summed over calls that may run in
+# parallel; eq36_wall is the elapsed time of the batches that contain them.
+TIMERS = {"rcrust": [0, 0.0], "eq36": [0, 0.0], "eq36_wall": [0, 0.0]}
+_LOCK = threading.Lock()
 
 
-def _wrap(module, name, key):
-    orig = getattr(module, name)
+def _wrap(owner, name, key):
+    orig = getattr(owner, name)
 
     def wrapped(*a, **kw):
         t0 = time.perf_counter()
         try:
             return orig(*a, **kw)
         finally:
-            TIMERS[key][0] += 1
-            TIMERS[key][1] += time.perf_counter() - t0
-    setattr(module, name, wrapped)
+            with _LOCK:
+                TIMERS[key][0] += 1
+                TIMERS[key][1] += time.perf_counter() - t0
+    setattr(owner, name, wrapped)
 
 
 _wrap(_rock, "executeRCrust", "rcrust")
 _wrap(_aq, "runModel", "eq36")  # aqStep does `from eq36 import *`
+_wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 
 
 # ----------------------------------------------------------------------------
@@ -184,6 +190,7 @@ def main():
                 "rcrust_s": TIMERS["rcrust"][1] - c0["rcrust"][1],
                 "eq36_calls": TIMERS["eq36"][0] - c0["eq36"][0],
                 "eq36_s": TIMERS["eq36"][1] - c0["eq36"][1],
+                "eq36_wall_s": TIMERS["eq36_wall"][1] - c0["eq36_wall"][1],
                 "n_fluid": int(sum(planet.grid[k + 1, i].Celltype == 2
                                    for i in range(planet.nr))),
                 "Tmax": float(max(planet.grid[k + 1, i].Temp
@@ -192,7 +199,7 @@ def main():
             s = step_log[-1]
             print(f"step {k:5d}  t={s['t_myr']:9.3f} Myr  wall={s['wall_s']:6.1f}s  "
                   f"rcrust={s['rcrust_calls']:2d}/{s['rcrust_s']:5.1f}s  "
-                  f"eq36={s['eq36_calls']:3d}/{s['eq36_s']:5.1f}s  "
+                  f"eq36={s['eq36_calls']:3d}/{s['eq36_wall_s']:5.1f}s  "
                   f"fluid={s['n_fluid']:3d}  Tmax={s['Tmax']:7.1f}", flush=True)
             k += 1
     except BaseException as e:  # keep partial output for crash diagnosis
@@ -206,6 +213,7 @@ def main():
             "steps_completed": k, "wall_total_s": time.perf_counter() - t_start,
             "timers": TIMERS, "step_log": step_log,
             "diagnostics": diagnostics.summary(),
+            "parallel_workers": WOW.parallel_workers,
             "rcrust_dir": WOW.rcrust_directory,
             "eq36_bin_dir": WOW.eq36_bin_directory,
             "eq36_db_dir": WOW.eq36_db_directory}

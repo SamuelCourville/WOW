@@ -1,4 +1,3 @@
-import fileinput
 import sys
 import numpy as np
 import os
@@ -140,59 +139,50 @@ def replaceLine(file, lineStart, lineReplace, endCount, required=True):
     return out
 
 
-def _replaceLine(file, lineStart,lineReplace,endCount):
+def _replaceLine(file, lineStart, lineReplace, endCount):
+    """
+        Replace the line containing lineStart (endCount=0; every such line), or the
+        line endCount lines after its first occurrence. Plain read/modify/write so it
+        is safe to use from several threads (fileinput(inplace=True) redirects
+        sys.stdout for the whole process).
+    """
+    with open(file) as f:
+        lines = f.readlines()
     count = 0
-    countStart=0
-    out="not found"
-    finput = fileinput.input(file, inplace=True)
-    for line in finput:
-        if count>0:
+    out = "not found"
+    for idx, line in enumerate(lines):
+        if count > 0:
             if count == endCount:
-                line = lineReplace
-                sys.stdout.write(line)
-                out="found"
-            else:
-                sys.stdout.write(line)
-            count=count+1
+                lines[idx] = lineReplace
+                out = "found"
+            count = count + 1
         elif lineStart in line and "Couple (aux. sp.)" not in line:
-            if endCount==0:
-                line = lineReplace
-                sys.stdout.write(line)
-                out="found"
+            if endCount == 0:
+                lines[idx] = lineReplace
+                out = "found"
             else:
-                count=1
-                countStart=1
-                sys.stdout.write(line)
-        else:
-            sys.stdout.write(line)
-    fileinput.close()
-    return(out)
-           
-    
+                count = 1
+    with open(file, "w") as f:
+        f.writelines(lines)
+    return out
+
+
 def copyPickup(file6i,file3p):
-    '''
-        Copy pickup EQ3p file onto end of EQ6i file
-    '''
+    """
+        Replace the bottom half of the EQ6 input file with the EQ3NR pickup file
+    """
     lineStart = "* Start of the bottom half of the input file                                   *"
-    flag3p = 0
-    finput = fileinput.input(file6i, inplace=True)
-    for line in finput:
+    with open(file6i) as f:
+        lines = f.readlines()
+    for idx, line in enumerate(lines):
         if lineStart in line:
-            flag3p = 1
-        elif flag3p == 0:
-            sys.stdout.write(line)
-        else:
-            pass
-    fileinput.close()
-    f1 = open(file6i, 'a+')
-    f2 = open(file3p, 'r')
- 
-    # appending the contents of the second file to the first file
-    f1.write(f2.read())
- 
-    # closing the files
-    f1.close()
-    f2.close()
+            lines = lines[:idx]
+            break
+    with open(file3p) as f:
+        pickup = f.read()
+    with open(file6i, "w") as f:
+        f.writelines(lines)
+        f.write(pickup)
     return
 
 def extractVal(searchFor, retCurr):

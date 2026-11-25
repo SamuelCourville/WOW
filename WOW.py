@@ -12,10 +12,15 @@ eq36_db_directory = _os.environ.get("WOW_EQ36_DB_DIR", main_directory + "aqueous
 
 # Seconds before an external program is considered hung and stopped
 external_timeouts = {"rcrust": 600, "eq3": 120, "eq6": 600}
+
+# How many EQ3/6 runs to execute at the same time (1 = one after another).
+# Results do not depend on this setting.
+parallel_workers = int(_os.environ.get("WOW_WORKERS", min(8, _os.cpu_count() or 1)))
 ######################################################################
 
 
 # Required packages
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib
@@ -144,12 +149,33 @@ class gridCell:
         else:
             self.Temp+=DT
         
-    def cell_equilibrate(self,k,perplex,eq36,name,M_Cl):
+    def apply_aq_result(self, kind, result):
+        """
+           Store the result of an EQ3/6 calculation (from callAqEquil for kind="fluid",
+           callAqRockEquil for kind="rock") on the cell.
+        """
+        if kind == "fluid":
+            newpH, newpH2, newMin, newAq, newAct, newGas, addH = result
+        else:
+            newAq, newAct, newpH, newpH2, newGas, newMin = result
+        self.AqSpec = newAq
+        self.AqAct = newAct
+        self.pH = newpH
+        self.pH2 = newpH2
+        self.AqGas = newGas
+        self.AqMin = newMin
+
+    def cell_equilibrate(self,k,perplex,eq36,name,M_Cl,aq_jobs=None):
         """
            Equilibrates the composition of the cell depending on its temperature and pressure.
            k: the current time step. Used for debugging I think? Not needed anymore.
            perplex: A boolean flag to decide whether to reequilibrate the mineral assemblage with perplex on this iteration or not.
            eq36: A boolean flag to decide whether to reequilibrate the fluid with eq36 on this iteration.
+
+           aq_jobs: if a list is given, EQ3/6 calculations are not run here but appended to it
+                    as (cell, kind, function, args), to be run later (in parallel) by the Planet.
+                    Their results are only stored on the cell, never read during the time step,
+                    so deferring them does not change the results.
 
            returns doUpate: a flag to decide whether eq36 needs to be run on the next iteration or not (decided by whether perplex ran)
         """
@@ -185,13 +211,11 @@ class gridCell:
                 self.AqMin={}
                 self.Celltype=cellTypes.ICE
             if "H" in self.AqComp and not frozen and eq36: # I changed this to exclude temperature.
-                newpH, newpH2, newMin,newAq, newAct, newGas,addH=aqStep.callAqEquil(AqCompH2O, self.Press, self.Temp,name,self.ind,M_Cl)
-                self.AqSpec=newAq
-                self.AqAct = newAct
-                self.pH=newpH
-                self.pH2=newpH2
-                self.AqGas=newGas
-                self.AqMin=newMin
+                args = (dict(AqCompH2O), self.Press, self.Temp, name, self.ind, M_Cl)
+                if aq_jobs is None:
+                    self.apply_aq_result("fluid", aqStep.callAqEquil(*args))
+                else:
+                    aq_jobs.append((self, "fluid", aqStep.callAqEquil, args))
                 heat+=0 #addH
                 self.doUpdate=0
             #heat+=heat2
@@ -222,13 +246,11 @@ class gridCell:
                     self.AqComp = {}
                     self.latentFreeze = heat2
                 if not frozen and self.Temp<700: # and False: Add no AQ flag
-                    newAq,newAct,newpH,newpH2,newGas,newMin = aqStep.callAqRockEquil(self.RockComp, self.AqComp, self.Press, self.Temp,WR,name,self.ind,M_Cl)
-                    self.AqSpec = newAq
-                    self.AqAct = newAct
-                    self.pH = newpH
-                    self.pH2 = newpH2
-                    self.AqGas = newGas
-                    self.AqMin = newMin
+                    args = (dict(self.RockComp), dict(self.AqComp), self.Press, self.Temp, WR, name, self.ind, M_Cl)
+                    if aq_jobs is None:
+                        self.apply_aq_result("rock", aqStep.callAqRockEquil(*args))
+                    else:
+                        aq_jobs.append((self, "rock", aqStep.callAqRockEquil, args))
             if perplex and self.Temp-self.lastEquil>self.TempStep and self.onlyonce:
                 self.onlyonce=True
                 tempRC,tempRPD,tempRP,E,NOT,vols,success=rockEquil(self.RockComp, self.AqComp, self.Press, self.Temp, self.MaxOrgTemp)
@@ -555,6 +577,7 @@ class Planet:
         #print(M_Cl)
 
         iceImp={} # what is this for?
+        aq_jobs=[] # EQ3/6 calculations queued during the cell loop, run in parallel after it
         #### CALCUALTE DECAY HEAT
         # Loop through all cells
         for i in range(0,self.nr):
@@ -572,12 +595,12 @@ class Planet:
             # If on one of the psteps, do a perplex equilibration calculation
             if i%self.PressStep == 0:
                 copy_rocks = False
-                Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,1,Yeq36,self.name,M_Cl)
+                Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,1,Yeq36,self.name,M_Cl,aq_jobs)
                 lastCell=self.grid[k,i]
                 if Neq36:
                     copy_rocks = True
             else:
-                Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,0,Yeq36,self.name,M_Cl)
+                Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,0,Yeq36,self.name,M_Cl,aq_jobs)
                 if copy_rocks:
                     self.copyRockComp(k,i,lastCell)
 
@@ -593,6 +616,7 @@ class Planet:
                     iceImp[ii]=iceImpT[ii]
             self.grid[k, i].reclassify()
 
+        self.run_aq_jobs(aq_jobs)
         #self.check_mass_balance(k, "after decay and equilibrate")
         # swap impurities for water in another cell (eventually this needs to be updated to not be stupid)
         ind_ocean = -1
@@ -677,6 +701,24 @@ class Planet:
 
         #self.check_mass_balance(k+1, "after copy cells")
 
+
+    def run_aq_jobs(self, jobs):
+        """
+           Run queued EQ3/6 calculations, several at a time (parallel_workers), and store
+           each result on its cell. Each cell uses its own input/output files, so the
+           runs are independent and the results do not depend on the number of workers.
+        """
+        if not jobs:
+            return
+        workers = max(1, min(parallel_workers, len(jobs)))
+        if workers == 1:
+            results = [fn(*args) for _, _, fn, args in jobs]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futures = [ex.submit(fn, *args) for _, _, fn, args in jobs]
+                results = [f.result() for f in futures]  # re-raises the first failure
+        for (cell, kind, _, _), result in zip(jobs, results):
+            cell.apply_aq_result(kind, result)
 
     def checkNotFrozen(self,k):
         for i in range(0,self.nr):
