@@ -389,14 +389,18 @@ def extractElements(name):
         raise ExternalToolError(f"no elemental composition in EQ6 output {eqFileLoc + name}.6o")
     molal = {}
     for l in lines[start + 1:start + 60]:
+        # rows: Element, mg/kg.sol, Molality -- or, when EQ6 knows the solution density,
+        # Element, mg/L, mg/kg.sol, Molarity, Molality; the molality is always last
         parts = l.split()
-        if len(parts) == 3 and parts[0][0].isupper() and parts[0].isalpha():
+        if len(parts) in (3, 5) and parts[0][0].isupper() and parts[0].isalpha():
             try:
-                molal[parts[0]] = float(parts[2])
+                molal[parts[0]] = float(parts[-1])
             except ValueError:
                 pass
         elif molal and not l.strip():
             break
+    if "O" not in molal or "H" not in molal:
+        raise ExternalToolError(f"could not read the elemental composition table in {eqFileLoc + name}.6o")
     solvent = 1.0
     import re as _re
     for l in lines:

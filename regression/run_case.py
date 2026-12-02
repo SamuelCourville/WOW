@@ -171,14 +171,17 @@ def save(planet, nrows, out, meta):
                     pass
         arrs[att] = a
     # total mass of each element (rock + water + ice, all cells) at every step
-    els = sorted({e for j in range(nrows) for i in range(planet.nr)
+    # (leached "<el>_lch" amounts count with their element; organic entries stay separate)
+    els = sorted({WOW.base_element(e) for j in range(nrows) for i in range(planet.nr)
                   for res in (planet.grid[j, i].RockComp, planet.grid[j, i].AqComp, planet.grid[j, i].IceComp)
                   for e in res})
     for e in els:
-        arrs["element_" + e] = np.array([sum(res.get(e, 0.0) for i in range(planet.nr)
+        arrs["element_" + e] = np.array([sum(res.get(e, 0.0) + res.get(e + WOW.LEACHED_SUFFIX, 0.0)
+                                             for i in range(planet.nr)
                                              for res in (planet.grid[j, i].RockComp, planet.grid[j, i].AqComp,
                                                          planet.grid[j, i].IceComp))
                                          for j in range(nrows)])
+    meta["eq36_triggers"] = dict(WOW.eq36_trigger_counts)
     meta["mass_balance_max_drift"] = {
         e: float(np.max(np.abs(arrs["element_" + e] - arrs["element_" + e][0]))
                  / max(abs(arrs["element_" + e][0]), 1e-300)) for e in els}

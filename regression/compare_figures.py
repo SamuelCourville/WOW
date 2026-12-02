@@ -47,10 +47,22 @@ GROUP_COLORS = {"Hydrous silicates": "#2e6b4f", "Anhydrous silicates": "#9ab973"
                 "Iron": "#5f6b73", "Fluid": "#57a0d3", "Chlorides": "#e377c2", "Other": "#c7c7c7"}
 
 
+def _merge_leached(c):
+    out = {}
+    for k, v in c.items():
+        e = k[:-4] if k.endswith("_lch") else k
+        out[e] = out.get(e, 0.0) + v
+    return out
+
+
 def load(path):
     s = dict(np.load(os.path.join(path, "scalars.npz")))
     with gzip.open(os.path.join(path, "dicts.pkl.gz"), "rb") as f:
         d = pickle.load(f)
+    # leached amounts ("<el>_lch") count with their element in all figures
+    for res in ("AqComp", "IceComp"):
+        if res in d:
+            d[res] = [[_merge_leached(c) for c in row] for row in d[res]]
     with open(os.path.join(path, "meta.json")) as f:
         m = json.load(f)
     return {"s": s, "d": d, "m": m, "t": s["times"] / YR / 1e6}

@@ -41,6 +41,7 @@ class aqStep:
         #    if i in waterDict:
         #        ElstoAdd[i]=waterDict[i]
         #        waterDict[i]=0
+        waterDict = WOW.merge_leached(waterDict)
         if temp<263 or not eq36_temperature_ok(temp, press):  # below 263 K: brine, use FREZCHEM eventually
             aqSpec={}
             aqGas={}
@@ -378,7 +379,8 @@ def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
         Equilibrate a cell's pore water with its rock using EQ3/6. EQ3NR starts from a
         neutral chloride brine (the water's and reacting rock's Cl- balanced by Na+, then K+);
         EQ6 then reacts in everything else: the rest of the dissolved load and the rock.
-            water - pore water composition (kg of each element)
+            water - pore water composition (kg of each element; "<el>_lch" keys are the
+                    part leached from the rock, see gridCell.leach)
             rock - composition of the rock that can react (kg of each element; inert phases
                    such as graphite already removed)
             WR - water:rock mass ratio: the pore water is in equilibrium with 1/WR kg per kg of
@@ -397,15 +399,16 @@ def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
     reacting = min(Wmass / WR, rock_total) if WR > 0 else rock_total
     frac = reacting / rock_total if rock_total > 0 else 0.0
 
-    # Everything to equilibrate, mol per kg of solvent. The water is in equilibrium with the
-    # fraction `frac` of the cell's combined inventory (rock plus what is already dissolved),
-    # so repeating the calculation with nothing changed gives the same result: soluble
-    # elements do not accumulate with the number of calls.
+    # Everything to equilibrate, mol per kg of solvent: the water's native dissolved load in
+    # full, plus the share `frac` of the rock-derived inventory (rock + what the water has
+    # leached before). Repeating the calculation with nothing changed gives the same result,
+    # so leaching does not depend on how often EQ3/6 runs.
     total = {}
-    for e, m in refacted_w.items():
-        if e == "H2O" or m <= 0:
+    for k, m in refacted_w.items():
+        if k == "H2O" or m <= 0:
             continue
-        share = 1.0 if e in ("H", "O") else frac   # H or O left over from forming H2O
+        e = WOW.base_element(k)
+        share = frac if WOW.is_leached(k) else 1.0
         total[e] = total.get(e, 0.0) + share * m / (MOLAR_MASS[e] / 1000) / Wmass
     for e, m in rock.items():
         total[e] = total.get(e, 0.0) + frac * m / (MOLAR_MASS[e] / 1000) / Wmass
@@ -451,6 +454,7 @@ def convert_WttoMol(w):
     '''
         Convert wt. % to molality
     '''
+    w = WOW.merge_leached(w)
     #Masses={"H":1,"C":12,"S":32,"N":28,"Mg":24.3,"Si":28.1,"Fe":55.8,"Ca":48.1,"Na":23,"Al":27,"K":39.1,"O":16,"H2O":18}
     Masses={"H":1,"C":12.01,"Mg":24.31,"Si":28.09,"Fe":55.85,"Ca":40.08,"Na":22.99,"Al":26.98,"K":39.10,"O":16,"S":32.07,"N":14.01,"Cl":35.45, "H2O":18}
     newW={}

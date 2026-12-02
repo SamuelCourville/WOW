@@ -28,28 +28,25 @@ dissolved (87-93% of the inorganic N from ~26 Myr on, in the Demo before d15547f
 NH4-bearing phyllosilicate or similar would be needed to keep N in the rock. (The Demo
 rock's N was 0.417 wt%, ~1.9x the Ceres paper's CI value; it is now 0.271 wt%, d15547f.)
 
-### Water-rock leaching with EQ3/6 (experimental, off by default)
-`WOW.eq36_leaching` (run_case.py `--leaching`): when a rock cell's EQ3/6 runs, its pore water
-is equilibrated with a W:R share of its rock (`WOW.water_rock_ratio`; graphite treated as
-inert, `WOW.eq36_inert_phases`) and the dissolved amount of every element except H and O
-is moved between rock and water (mass-conserving). Open question: what the water
-equilibrates with each call. Reacting a fresh slice of rock every call makes soluble
-elements (Cl, N) accumulate with the number of calls; the current stateless version
-(water in equilibrium with a W:R share of rock plus dissolved inventory) is idempotent but
-pulls Perple_X-released volatiles (N, C, S) and brine Cl back into the rock. Separating
-organic matter from the rock should reduce the C/N/S part; a ledger of leached amounts
-carried with the water would be the principled fix.
+### Water-rock leaching with EQ3/6 (off by default)
+`WOW.eq36_leaching` (run_case.py `--leaching`): when a rock cell's EQ3/6 runs, its pore
+water's native dissolved load (from Perple_X, melted ice, ...) is equilibrated in full with
+a W:R share (`WOW.water_rock_ratio`) of the rock-derived inventory: rock (graphite and
+rock-bound elements excluded) plus what the water already leached. The leached part is
+kept in the water as "<el>_lch" (a ledger that moves with the water and ice) so only
+rock-derived material returns to the rock, and repeating the calculation gives the same
+answer. Open: whether this should be the default; the W:R value; equilibrium vs kinetics.
 
 ### High-temperature water-rock chemistry
 EQ3/6 is skipped above the temperature limit of the database selected by pressure (350 °C
 below 0.5 kbar, 600 °C below 1.5 kbar, 900 °C below 2.5 kbar, 1000 °C above), so there is no
 aqueous chemistry or leaching in hotter cells.
 
-### EQ3/6 trigger frequency
-EQ3/6 runs for a cell after a significant change since its last calculation
-(`WOW.eq36_trigger`: 5 K, 5% pressure, 2% in any element's mass fraction of water or rock).
-With well-mixed water the composition trigger fires for most wet cells almost every step
-(512 calls in 40 steps of the Demo case); thresholds need tuning.
+### First pore water is a concentrated HCl solution
+10% of the body's Cl starts in the ice with no cation. The first water that melts into a
+rock cell (a tiny amount) is ~2 mol/kg HCl; the cell's W:R share of rock is too small to
+balance it with Na, and EQ3NR does not converge (4 soft failures at step 8 of the Demo).
+Putting the ice's Cl in as a salt (e.g. NaCl) would avoid this.
 
 ### Ocean chemistry: no cations, and EQ3 starts from HCl
 The fluid Perple_X releases carries H, O, N (and a little C), but no cations, so with

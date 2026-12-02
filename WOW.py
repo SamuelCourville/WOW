@@ -37,9 +37,14 @@ eq36_inert_phases = {"gph"}
 water_rock_ratio = 1.0
 
 # EQ3/6 runs for a cell only after a significant change since its last EQ3/6 calculation:
-# temperature (K), pressure (fraction), or any element's mass fraction of the water or the
-# rock (fraction; elements below 1e-5 of the total are ignored).
-eq36_trigger = {"T": 5.0, "P": 0.05, "composition": 0.02}
+# temperature (K), pressure (fraction), or the mass fraction of an element in the rock or of
+# a native (not leached) solute in the water (relative change; only elements making up at
+# least min_fraction of the rock or water count). Leached solutes are left out: mixing
+# spreads them between cells every step, which would retrigger every wet cell.
+eq36_trigger = {"T": 5.0, "P": 0.05, "composition": 0.10, "min_fraction": 1e-4}
+# Why EQ3/6 was triggered (diagnostic counts: "first", "T", "P", "water:<el>", "rock:<el>")
+import collections as _collections
+eq36_trigger_counts = _collections.Counter()
 
 # Elements that stay dissolved in pore water when Perple_X re-equilibrates a rock cell
 # (Perple_X's molecular fluid cannot carry them; they would otherwise be precipitated
@@ -87,8 +92,34 @@ def is_organic(key):
 
 
 def element_of(key):
-    """Chemical element of a composition key ("C_org" -> "C")"""
-    return key[:-len(ORGANIC_SUFFIX)] if is_organic(key) else key
+    """Chemical element of a composition key ("C_org" -> "C", "Na_lch" -> "Na")"""
+    if is_organic(key):
+        return key[:-len(ORGANIC_SUFFIX)]
+    return base_element(key)
+
+
+# Leaching ledger: the part of a dissolved element that the water leached from the rock is
+# stored in the water (and in ice, if it freezes) under "<element>_lch", so it moves with the
+# water through transport, mixing and freezing. See gridCell.leach.
+LEACHED_SUFFIX = "_lch"
+
+
+def is_leached(key):
+    return key.endswith(LEACHED_SUFFIX)
+
+
+def base_element(key):
+    """Element of a water/ice composition key ("Na_lch" -> "Na"; others unchanged)"""
+    return key[:-len(LEACHED_SUFFIX)] if is_leached(key) else key
+
+
+def merge_leached(comp):
+    """Copy of a composition with each <el>_lch entry added to <el>"""
+    out = {}
+    for k, v in comp.items():
+        e = base_element(k)
+        out[e] = out.get(e, 0.0) + v
+    return out
 
 
 def add_organics(rock, c_fraction=None, formula=None):
@@ -114,6 +145,8 @@ def is_dissolved_only(element):
         True if this element, when dissolved in pore water, stays in the water when Perple_X
         re-equilibrates the rock or a cell copies its rock composition
     """
+    if is_leached(element):
+        return True
     if eq36_leaching:
         return element not in ("H", "O")
     return element in dissolved_only_elements
@@ -285,21 +318,39 @@ class gridCell:
 
     def leach(self, dissolved):
         """
-           Set the pore water's dissolved load to the water-rock equilibrium from EQ3/6:
-           for every element except H and O (and rock-bound ones), move the difference
-           between the equilibrium amount and the current amount between rock and water,
-           never taking more than either holds. Conserves every element exactly.
+           Set the pore water's dissolved load to the water-rock equilibrium from EQ3/6,
+           keeping a ledger of what the water has leached from the rock. For each element
+           (except H, O and rock-bound ones) the water holds a native part D (released by
+           Perple_X, melted ice, ...; key "<el>") and a leached part L (key "<el>_lch").
+           EQ3/6 equilibrated D in full with a W:R share of the rock-derived inventory R + L,
+           giving the dissolved amount X (kg, for this cell's water):
+             X >= D: native stays dissolved, L' = X - D (at most R + L)
+             X <  D: native is supersaturated; L' = 0 and D - X precipitates into the rock
+           Only rock-derived material is ever leached, repeating the calculation with
+           nothing changed gives the same result, and every element is conserved exactly.
                dissolved - {element: kg dissolved at equilibrium} for this cell's water
         """
-        elements = (set(self.RockComp) | set(self.AqComp) | set(dissolved)) - {"H", "O"} - rock_bound_elements
+        elements = ({base_element(k) for k in self.AqComp} | set(self.RockComp) | set(dissolved)) \
+            - {"H", "O"} - rock_bound_elements
         for e in sorted(elements):
-            current = self.AqComp.get(e, 0.0)
-            delta = dissolved.get(e, 0.0) - current
-            delta = min(delta, self.RockComp.get(e, 0.0))   # cannot dissolve more than the rock has
-            delta = max(delta, -current)                     # cannot precipitate more than is dissolved
-            if delta != 0.0:
-                self.AqComp[e] = current + delta
-                self.RockComp[e] = self.RockComp.get(e, 0.0) - delta
+            if is_organic(e):
+                continue
+            lk = e + LEACHED_SUFFIX
+            D = self.AqComp.get(e, 0.0)
+            L = self.AqComp.get(lk, 0.0)
+            R = self.RockComp.get(e, 0.0)
+            X = dissolved.get(e, 0.0)
+            if X >= D:
+                D_new, L_new = D, min(X - D, R + L)
+            else:
+                D_new, L_new = X, 0.0
+            R_new = R + L + D - L_new - D_new
+            if D_new != D:
+                self.AqComp[e] = D_new
+            if L_new != L:
+                self.AqComp[lk] = L_new
+            if R_new != R:
+                self.RockComp[e] = R_new
 
     def reactive_rock(self):
         """
@@ -333,7 +384,8 @@ class gridCell:
         def fractions(comp):
             tot = sum(comp.values())
             return {e: v / tot for e, v in comp.items()} if tot > 0 else {}
-        return (self.Temp, self.Press, fractions(self.AqComp), fractions(self.RockComp))
+        water = {e: v for e, v in self.AqComp.items() if not is_leached(e)}
+        return (self.Temp, self.Press, fractions(water), fractions(self.RockComp))
 
     def aq_update_needed(self):
         """
@@ -341,18 +393,22 @@ class gridCell:
            calculation, or has never had one
         """
         if self.aq_last is None:
+            eq36_trigger_counts["first"] += 1
             return True
         T0, P0, w0, r0 = self.aq_last
         T1, P1, w1, r1 = self.aq_state()
         if abs(T1 - T0) >= eq36_trigger["T"]:
+            eq36_trigger_counts["T"] += 1
             return True
         if abs(P1 - P0) > eq36_trigger["P"] * max(abs(P0), 1e5):
+            eq36_trigger_counts["P"] += 1
             return True
-        for a, b in ((w0, w1), (r0, r1)):
-            for e in set(a) | set(b):
+        for label, a, b in (("water", w0, w1), ("rock", r0, r1)):
+            for e in sorted(set(a) | set(b)):
                 x, y = a.get(e, 0.0), b.get(e, 0.0)
                 big = max(x, y)
-                if big >= 1e-5 and abs(x - y) / big > eq36_trigger["composition"]:
+                if big >= eq36_trigger["min_fraction"] and abs(x - y) / big > eq36_trigger["composition"]:
+                    eq36_trigger_counts[label + ":" + e] += 1
                     return True
         return False
 
@@ -1114,16 +1170,17 @@ class Planet:
 
     def get_mass_balance(self,t_step):
         """
-            Adds up the mass of all elements in all the grid cells.
+            Adds up the mass of all elements in all the grid cells (leached amounts are
+            counted with their element; organic entries are kept separate).
         """
         el_dict={}
         for i in range(0,self.nr):
             for j in self.grid[t_step,i].RockComp:
                 self.add_el_to_dict(el_dict, j,self.grid[t_step,i].RockComp[j])
             for j in self.grid[t_step, i].AqComp:
-                self.add_el_to_dict(el_dict, j,self.grid[t_step,i].AqComp[j])
+                self.add_el_to_dict(el_dict, base_element(j),self.grid[t_step,i].AqComp[j])
             for j in self.grid[t_step, i].IceComp:
-                self.add_el_to_dict(el_dict, j,self.grid[t_step,i].IceComp[j])
+                self.add_el_to_dict(el_dict, base_element(j),self.grid[t_step,i].IceComp[j])
         return el_dict
     def check_mass_balance(self,t_step,message):
         """
@@ -1181,7 +1238,9 @@ class Planet:
            decayed to the given time (seconds after CAIs).
         """
         for iso, (parent, ratio0) in self.tied_isotopes.items():
-            m = cell.RockComp.get(parent, 0.0) + cell.AqComp.get(parent, 0.0) + cell.IceComp.get(parent, 0.0)
+            lk = parent + LEACHED_SUFFIX
+            m = (cell.RockComp.get(parent, 0.0) + cell.AqComp.get(parent, 0.0) + cell.IceComp.get(parent, 0.0)
+                 + cell.AqComp.get(lk, 0.0) + cell.IceComp.get(lk, 0.0))
             ratio = Decay.calcDecayFrac(iso, ratio0, time)
             cell.RIComp[iso] = m / cell.Mass * ratio if cell.Mass > 0 else 0.0
 
