@@ -2,9 +2,11 @@
 
 `reference/demo50_200/` is the behavior of the current code: native MEEMUM 6.9.0, the
 corrected rock heat capacity, conductivity and density (1da0e0c), and chlorine tracked
-as an element (9e50cb2; 698 ppm of the body, 90% in the rock). Regenerated Dec 2026
-after review of full-history comparisons. Earlier references are in git history:
-pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835. It is:
+as an element (9e50cb2; 698 ppm of the body, 90% in the rock), K tracked with 40K
+following it (d5d9748), every radioisotope tied to its parent element, U and Th in the
+rock, and no dilution factor (72627d1). Regenerated Dec 2026 after review of
+full-history comparisons. Earlier references are in git history: pre-refactoring at
+19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine at 621a783. It is:
 the Demo.ipynb configuration (CI-like Ceres, nr=50, PressStep=10, TempStep=15 K,
 start 4.5 Myr) run for 200 time steps (to ~191 Myr). Any change that is not meant
 to alter results must reproduce it exactly; changes that do alter results should
