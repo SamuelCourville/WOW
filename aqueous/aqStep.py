@@ -298,6 +298,27 @@ def chloride_molality(water):
     return water.get("Cl", 0.0) / 0.035453 / h2o
 
 
+# Trace NH3(aq) put in every EQ3NR starting solution (mol per kg of solvent). Without a
+# redox couple in the starting solution EQ6 cannot add a reducing reactant: its first step
+# fails with "critical redox instability" and the run stays at the unreacted start. The
+# seed only stabilizes the calculation (results do not depend on its size); its N and H
+# are taken from the EQ6 reactant, so the system's composition is unchanged.
+REDOX_SEED_MOLAL = 1e-6
+
+
+def seed_redox(moles, ni):
+    '''
+        Move up to REDOX_SEED_MOLAL of N (with 3 H each) from the EQ6 reactant `moles`
+        (mol per kg of solvent; modified in place) into the EQ3NR starting solution as NH3(aq)
+    '''
+    n = min(REDOX_SEED_MOLAL, moles.get("N", 0.0), moles.get("H", 0.0) / 3)
+    if n > 0:
+        moles["N"] -= n
+        moles["H"] -= 3 * n
+        setBasisMolality("NH3(aq)", n, ni)
+    return n
+
+
 def runEq36(Temperature,Pressure,water,name,ind,M_Cl=None):
     '''
         Run EQ36 files (M_Cl is ignored: Cl- comes from the water composition)
@@ -309,8 +330,9 @@ def runEq36(Temperature,Pressure,water,name,ind,M_Cl=None):
     
     w=convert_WttoMol(water)
 
-    updateSpecialReactant(w,ni)
     updateAQ(mH2,mCl,name+str(ind))
+    seed_redox(w, ni)
+    updateSpecialReactant(w,ni)
     
     if not runModel(Temperature,Pressure,name,str(ind)):
         return NO_AQ_RESULT()
@@ -396,10 +418,11 @@ def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
     # Reactant (EQ6): everything else
     moles = {e: n for e, n in total.items() if n > 0}
 
-    updateSpecialReactant(moles, ni)
     updateAQ(mH2, mCl, name + str(ind))
     setBasisMolality("Na+", max(mNa, 1e-19), ni)
     setBasisMolality("K+", max(mK, 1e-19), ni)
+    seed_redox(moles, ni)
+    updateSpecialReactant(moles, ni)
     if not runModel(Temperature, Pressure, name, str(ind)):
         return NO_AQ_RESULT() + (None,)
     N, Xi = numberOfSteps(ni)

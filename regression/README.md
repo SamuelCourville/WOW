@@ -6,7 +6,8 @@ as an element (9e50cb2; 698 ppm of the body, 90% in the rock), K tracked with 40
 following it (d5d9748), every radioisotope tied to its parent element, U and Th in the
 rock, and no dilution factor (72627d1), per-cell EQ3/6 triggers and database temperature
 limits with leaching off (5f4106e), inert organic matter in the rock (865c10e), and the
-Demo rock's N set to the Ceres paper's CI value, 0.271 wt%. Regenerated Dec 2026 after
+Demo rock's N set to the Ceres paper's CI value, 0.271 wt%, and the NH3 redox seed for EQ3/6 (fixes the
+EQ6 "critical redox instability" failures). Regenerated Dec 2026 after
 review of full-history comparisons. Earlier references are in git history:
 pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine
 at 621a783, radioisotopes at bd6d885. It is:

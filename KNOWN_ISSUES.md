@@ -51,19 +51,11 @@ EQ3/6 runs for a cell after a significant change since its last calculation
 With well-mixed water the composition trigger fires for most wet cells almost every step
 (512 calls in 40 steps of the Demo case); thresholds need tuning.
 
-### Ocean chemistry: ocean cells are an HCl solution and every EQ6 run fails
-The fluid Perple_X releases carries H, O, N (and a little C), but no cations; EQ3NR
-balances the ocean's Cl- with H+, so the starting solution is HCl. EQ6 then cannot
-dissolve the ocean's N-rich, reduced load at the ocean's temperature: it stops at its
-first step with "critical redox instability" on every ocean call (330–350 per full run),
-and the stored chemistry is that HCl starting solution (pH ≈ 2). Tested on one ocean
-cell: the same input completes above ~6 °C (giving N2 0.43 m, NH3 0.37 m, pH ≈ 11)
-and fails at or below 5 °C; without N it completes at any temperature; suppressing
-N2(aq) lets it complete but turns the excess N into nitrite (0.43 m NO2-), which is not
-physical. WOW holds ocean cells at ≤ 273.15 K, so every ocean call fails. Rock-water
-EQ3/6 results (leached Na+, etc.) are only stored and never moved into the water. Related: pH2 is fixed at 0 for EQ3
-(`aqStep.py:327`), water:rock ratio is fixed at 1 (`WOW.py:245`), and ocean EQ3/6 is
-skipped below 263 K (`aqStep.py:42`).
+### Ocean chemistry: no cations, and EQ3 starts from HCl
+The fluid Perple_X releases carries H, O, N (and a little C), but no cations, so with
+leaching off the ocean's Cl- is balanced by H+ in EQ3NR (an HCl starting solution); EQ6
+then reacts in the N-rich, reduced load and ends alkaline (pH ~9-12, NH3-rich). Ocean
+EQ3/6 is skipped below 263 K (`aqStep.callAqEquil`) and pH2 is fixed at 0 for EQ3.
 
 ### EQ3NR non-convergence
 29–55 times per full run, EQ3NR's solver diverges (e.g. 36.9 °C, 1064 bar, 1 kb
@@ -138,6 +130,14 @@ initial brine is pushed up into the ocean.
   `rock/rockEquil.py:12` is not called).
 
 ## Fixed
+
+### EQ6 "critical redox instability" failures (ocean at 0 °C, some rock cells)
+EQ3NR's starting solution had no redox couple (every redox species at 1e-19 m), so EQ6
+could not add a reducing reactant: its first step failed and WOW kept the unreacted
+starting solution (an HCl solution, pH ~2, for the ocean). All 38 failures of a full run
+(ocean cells at 0 °C, rock cells at 5-35 °C) were this. A trace of NH3(aq) (1e-6 m,
+`aqStep.REDOX_SEED_MOLAL`, taken from the reactant) in the starting solution fixes them;
+results do not depend on the seed size.
 
 ### Heat capacity, conductivity and density of rock cells with pore water
 Fixed in 1da0e0c (reference regenerated in the following commit). `tables/lookupProps.py` weighted the rock by
