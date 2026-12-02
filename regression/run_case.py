@@ -78,10 +78,11 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
     init_IceComp = {'H': 1 / 9 * 100, 'O': 8 / 9 * 100}
     init_RockComp = {"H": 4.751, "C": 2.784, "Mg": 7.313, "Al": 0.676,
                      "Si": 7.746, "S": 4.020, "Ca": 0.693, "Fe": 14.001,
-                     "O": 57.196, "Na": 0.403, "N": 0.417}
+                     "O": 57.196, "Na": 0.403, "N": 0.271}  # N: CI value of the Ceres paper (was 0.417)
     ICE_frac = 0.001
+    sumR = sum(init_RockComp.values())
     for k in init_RockComp:
-        init_RockComp[k] *= (1.0 - ICE_frac) / 100
+        init_RockComp[k] *= (1.0 - ICE_frac) / sumR
     for k in init_IceComp:
         init_IceComp[k] *= ICE_frac / 100
     init_RockComp["IOM"] = 0
