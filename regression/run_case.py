@@ -68,11 +68,11 @@ _wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 # ----------------------------------------------------------------------------
 # Model setup (mirrors Demo.ipynb)
 # ----------------------------------------------------------------------------
-def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr):
+def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_temp=0.0):
     Radius = 480000
     planet = WOW.Planet(nr, start_myr * 1e6 * YR, end_myr * 1e6 * YR, Radius,
                         maxnt, temp_step, press_step)
-    init_Temp = 180
+    init_Temp = 180 + perturb_temp
 
     init_IceComp = {'H': 1 / 9 * 100, 'O': 8 / 9 * 100}
     init_RockComp = {"H": 4.751, "C": 2.784, "Mg": 7.313, "Al": 0.676,
@@ -170,11 +170,13 @@ def main():
     p.add_argument("--steps", type=int, default=200, help="max time steps")
     p.add_argument("--start-myr", type=float, default=4.5)
     p.add_argument("--end-myr", type=float, default=4567)
+    p.add_argument("--perturb-temp", type=float, default=0.0,
+                   help="add this (K) to the initial temperature, e.g. 1e-9 to measure numerical noise")
     args = p.parse_args()
 
     diagnostics.reset()
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
-                        args.press_step, args.start_myr, args.end_myr)
+                        args.press_step, args.start_myr, args.end_myr, args.perturb_temp)
 
     step_log = []
     status, err = "ok", None

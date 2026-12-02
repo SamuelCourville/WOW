@@ -181,6 +181,32 @@ def main():
     fig.legend(handles, [CELL_NAMES[t] for t in types], loc="outside right center", frameon=False)
     fig.savefig(os.path.join(args.out, "cell_types.png"), dpi=130); plt.close(fig)
 
+    # 3b. Physical property maps (heat capacity, conductivity, density)
+    props = [("Cp", "Heat capacity (J/kg/K)", "viridis"),
+             ("TCond", "Thermal conductivity (W/m/K)", "magma"),
+             ("Dens", "Density (kg/m3)", "cividis")]
+    fig, axs = plt.subplots(len(props), n, figsize=(5.2 * n, 3.6 * len(props)), sharey=True,
+                            sharex=True, constrained_layout=True, squeeze=False)
+    for row, (key, title, cmap_name) in enumerate(props):
+        lo = min(np.nanmin(r["s"][key][1:]) for r in runs)
+        hi = max(np.nanmax(r["s"][key][1:]) for r in runs)
+        for col, r in enumerate(runs):
+            ax = axs[row, col]
+            T, _ = np.meshgrid(r["t"], np.arange(r["s"][key].shape[1]), indexing="ij")
+            pm = ax.pcolormesh(T[1:], r["s"]["Top"][1:] / 1e3, r["s"][key][1:], cmap=cmap_name,
+                               vmin=lo, vmax=hi, shading="nearest")
+            ax.set_xscale("log"); ax.set_xlim(tmin, tmax)
+            if row == 0:
+                ax.set_title(r["label"])
+            if row == len(props) - 1:
+                ax.set_xlabel("Time (Myr)")
+            if col == 0:
+                ax.set_ylabel("Radius (km)")
+        fig.colorbar(pm, ax=axs[row, :], label=title, shrink=0.9)
+    fig.savefig(os.path.join(args.out, "properties.png"), dpi=120); plt.close(fig)
+    summary["property_ranges"] = {r["label"]: {k: [float(np.nanmin(r["s"][k][1:])), float(np.nanmax(r["s"][k][1:]))]
+                                               for k, _, _ in props} for r in runs}
+
     # 4. Time series
     fig, axs = plt.subplots(2, 3, figsize=(15, 7.5), constrained_layout=True)
     series = [("Central temperature (K)", lambda r: r["s"]["Temp"][:, 0]),

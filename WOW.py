@@ -329,8 +329,8 @@ class gridCell:
                 diagnostics.warn("nan_property", "density was NaN; reset to 1500", cell=self.ind)
 
             if self.Cp>5000:
-                diagnostics.warn("extreme_cp", f"heat capacity {self.Cp:.0f} J/kg/K > 5000; reset to 1500", cell=self.ind)
-                self.Cp = 1500
+                # more than liquid water: points to a composition or property-table problem
+                diagnostics.warn("extreme_cp", f"heat capacity {self.Cp:.0f} J/kg/K > 5000", cell=self.ind)
 
             #self.Vol=self.Mass/self.Dens
         if self.HtoAdd>0:

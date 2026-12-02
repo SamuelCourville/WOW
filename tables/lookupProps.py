@@ -43,162 +43,131 @@ class LookupProps:
         cross_dict = LookupProps.read_2col_csv_to_dict(lookup_dir)
         return cross_dict
 
-    def calcThermalCond(ktab,crosstab,P,T,RockPhases,RockPhaseDat,IceComp,AqComp,M,rockComp):
+    # ------------------------------------------------------------------
+    # Cell properties. A cell is rock + pore water (AqComp) + ice. Each part is
+    # weighted by its mass fraction in the cell, so the weights sum to 1.
+    # The rock's properties come from Perple_X's solid phases only: the fluid Perple_X
+    # predicts has been moved to the pore water, so it must not be counted with the rock.
+    # Before Perple_X has run (no phases), the rock uses the table entry "undiff".
+    # ------------------------------------------------------------------
+    def massFractions(IceComp, AqComp, rockComp):
         """
-            Calculate thermal conductivity from table coefficients and P,T
+            Mass fractions (rock, water, ice) of a cell
         """
-        valsR_pre=[]
-        wtsR_pre=[]
-        if len(RockPhases) == 0:
-            for h in rockComp:
-                key = LookupProps.crossRef('undiff_rs',crosstab) ### WHAT IS THIS DOING???
-                wtsR_pre.append(rockComp[h]/M)
-                C = LookupProps.getTcondCoeffs(key,ktab)
-                valsR_pre.append(LookupProps.TCondFunc(C,P,T))
-        valsR=[]
-        wtsR=[]
-        for i,j in enumerate(RockPhases):
-            if j not in ['Bulk_rs']:
-                key = LookupProps.crossRef(j,crosstab)
-                C = LookupProps.getTcondCoeffs(key,ktab)
-                wtsR.append(RockPhaseDat[i]['wt%']/100)
-                valsR.append(LookupProps.TCondFunc(C,P,T))
-        valsI=[]
-        wtsI=[]
-        for i,k in enumerate(IceComp):
-            wtsI.append(IceComp[k]/M)
-            C = LookupProps.getTcondCoeffs("Ice",ktab) #Assumes everything is H2O! k)
-            valsI.append(LookupProps.TCondFunc(C,P,T))
-        valsA=[]
-        wtsA=[]
-        for i,l in enumerate(AqComp):
-            wtsA.append(AqComp[l]/M)
-            C = LookupProps.getTcondCoeffs("Liquid water",ktab) #WRONG! Assumes everything is water.
-            valsA.append(LookupProps.TCondFunc(C,P,T))
-        vals=valsR+valsI+valsA+valsR_pre
-        wts=wtsR+wtsI+wtsA+wtsR_pre
-        tcond = LookupProps.avgProps(vals,wts)
-        return tcond
+        r = sum(rockComp.values())
+        w = sum(AqComp.values())
+        i = sum(IceComp.values())
+        tot = r + w + i
+        if tot <= 0:
+            return 1.0, 0.0, 0.0
+        return r / tot, w / tot, i / tot
 
+    def solidPhases(RockPhases, RockPhaseDat):
+        """
+            (name, data) of the solid Perple_X phases: all except Bulk_rs and fluid (F) phases
+        """
+        out = []
+        for name, d in zip(RockPhases, RockPhaseDat):
+            base = name[:-3] if name.endswith("_rs") else name
+            if name == "Bulk_rs" or base.split("_")[0] == "F":
+                continue
+            out.append((name, d))
+        return out
+
+    def rockHeatCap(cptab, crosstab, P, T, RockPhases, RockPhaseDat):
+        """
+            Specific heat capacity of the rock (solids only), J/kg/K: the solid phases'
+            molar heat capacities Cp(J/K) / molar mass N(g), weighted by their mass
+            fractions. (Applied to all phases, this reproduces MEEMUM's whole-system
+            "Heat Capacity (J/K/kg)". MEEMUM 6.9.0's own "Solid Heat Capacity" line is not
+            used: it gives implausible values, e.g. 5,600 J/kg/K at 600 C.)
+        """
+        solids = LookupProps.solidPhases(RockPhases, RockPhaseDat)
+        tot = 0.0
+        cp = 0.0
+        for _, d in solids:
+            c, n = d.get('Cp(J/K)', float("nan")), d.get('N(g)', float("nan"))
+            if not (c == c and n == n and n > 0):
+                tot = 0.0
+                break
+            tot += d['wt%']
+            cp += d['wt%'] * c / n * 1000.0
+        if tot > 0:
+            return cp / tot
+        names = list(RockPhases)
+        if "Bulk_rs" in names:
+            warn("no_solid_cp", "solid phases lack Cp or molar mass; using Perple_X's whole-system heat capacity")
+            return RockPhaseDat[names.index("Bulk_rs")]["Heat Capacity (J/K/kg)"]
+        key = LookupProps.crossRef('undiff_rs', crosstab)
+        return LookupProps.HeatCapFunc(LookupProps.getCpCoeffs(key, cptab), P, T)
+
+    def rockThermalCond(ktab, crosstab, P, T, RockPhases, RockPhaseDat):
+        """
+            Thermal conductivity of the rock: solid phases weighted by their mass fractions
+        """
+        solids = LookupProps.solidPhases(RockPhases, RockPhaseDat)
+        tot = sum(d['wt%'] for _, d in solids)
+        if not solids or tot <= 0:
+            key = LookupProps.crossRef('undiff_rs', crosstab)
+            return LookupProps.TCondFunc(LookupProps.getTcondCoeffs(key, ktab), P, T)
+        k = 0.0
+        for name, d in solids:
+            C = LookupProps.getTcondCoeffs(LookupProps.crossRef(name, crosstab), ktab)
+            k += d['wt%'] / tot * LookupProps.TCondFunc(C, P, T)
+        return k
+
+    def getRockDens(rhotab, crosstab, P,T,RockPhases,RockPhaseDat,M=None,rockComp=None):
+        """
+            Density of the rock: harmonic mean of the solid phase densities by mass fraction
+        """
+        solids = LookupProps.solidPhases(RockPhases, RockPhaseDat)
+        tot = sum(d['wt%'] for _, d in solids)
+        if not solids or tot <= 0:
+            key = LookupProps.crossRef('undiff_rs', crosstab)
+            return LookupProps.rhoFunc(LookupProps.getRhoCoeffs(key, rhotab), P, T)
+        vol = 0.0
+        for _, d in solids:
+            vol += d['wt%'] / tot / d['Density(kg/m3)']
+        return 1.0 / vol
 
     def calcHeatCap(cptab,crosstab,P,T,RockPhases,RockPhaseDat,IceComp,AqComp,M,rockComp):
         """
-            Calculate heat capacity from table coefficients and P,T
+            Specific heat capacity of the cell (J/kg/K): mass-weighted mean of rock, water, ice
         """
-        valsR_pre=[]
-        wtsR_pre=[]
-        if len(RockPhases) == 0:
-            for h in rockComp:
-                key = LookupProps.crossRef('undiff_rs',crosstab)
-                wtsR_pre.append(rockComp[h]/M)
-                C = LookupProps.getCpCoeffs(key,cptab)
-                valsR_pre.append(LookupProps.HeatCapFunc(C,P,T))
-        valsR=[]
-        wtsR=[]
-        for i,j in enumerate(RockPhases):
-            if j in ['Bulk_rs']:
-                wtsR.append(RockPhaseDat[i]['wt%']/100)
-                valsR.append(RockPhaseDat[i]['Heat Capacity (J/K/kg)'])
-        valsI=[]
-        wtsI=[]
-        for i,k in enumerate(IceComp):
-            wtsI.append(IceComp[k]/M)
-            C = LookupProps.getCpCoeffs("H2O",cptab) #Assumes water k)
-            valsI.append(LookupProps.HeatCapFunc(C,P,T))
-        valsA=[]
-        wtsA=[]
-        for i,l in enumerate(AqComp):
-            wtsA.append(AqComp[l]/M)
-            C = LookupProps.getCpCoeffs("Liquid water",cptab) # Wrong! assumes everything is water
-            valsA.append(LookupProps.HeatCapFunc(C,P,T))
-        vals=valsR+valsI+valsA+valsR_pre
-        wts=wtsR+wtsI+wtsA+wtsR_pre
-        cp = LookupProps.avgProps(vals,wts)
+        fr, fw, fi = LookupProps.massFractions(IceComp, AqComp, rockComp)
+        cp = fr * LookupProps.rockHeatCap(cptab, crosstab, P, T, RockPhases, RockPhaseDat)
+        if fw > 0:  # assumes the pore fluid is pure water
+            cp += fw * LookupProps.HeatCapFunc(LookupProps.getCpCoeffs("Liquid water", cptab), P, T)
+        if fi > 0:  # "H2O" in Cp.csv is water ice
+            cp += fi * LookupProps.HeatCapFunc(LookupProps.getCpCoeffs("H2O", cptab), P, T)
         return cp
 
-    def getRockDens(rhotab, crosstab, P,T,RockPhases,RockPhaseDat,M,rockComp):
+    def calcThermalCond(ktab,crosstab,P,T,RockPhases,RockPhaseDat,IceComp,AqComp,M,rockComp):
         """
-            Calculate density from table coefficients and P,T
+            Thermal conductivity of the cell (W/m/K): mass-weighted arithmetic mean of rock,
+            water and ice (an upper bound; see KNOWN_ISSUES.md)
         """
-        valsR_pre=[]
-        wtsR_pre=[]
-        if len(RockPhases) == 0:
-            for h in rockComp:
-                key = LookupProps.crossRef('undiff_rs', crosstab)
-                wtsR_pre.append(rockComp[h]/M)
-                C = LookupProps.getRhoCoeffs(key,rhotab)
-                valsR_pre.append(LookupProps.rhoFunc(C,P,T))
-        valsR=[]
-        wtsR=[]
-        for i,j in enumerate(RockPhases):
-            if j not in ['Bulk_rs']:
-                key = LookupProps.crossRef(j,crosstab)
-                wtsR.append(RockPhaseDat[i]['wt%']/100)
-                valsR.append(RockPhaseDat[i]['Density(kg/m3)'])
-        vals = valsR + valsR_pre
-        wts = wtsR + wtsR_pre
-
-        wts=wts/np.sum(wts)
-
-        nE = len(vals)
-        vol = 0
-        for i in range(nE):
-            vol = vol + wts[i] / vals[i]
-        if vol==0:
-            return 1.0
-        rho = 1.0 / vol
-        return rho
+        fr, fw, fi = LookupProps.massFractions(IceComp, AqComp, rockComp)
+        k = fr * LookupProps.rockThermalCond(ktab, crosstab, P, T, RockPhases, RockPhaseDat)
+        if fw > 0:  # assumes the pore fluid is pure water
+            k += fw * LookupProps.TCondFunc(LookupProps.getTcondCoeffs("Liquid water", ktab), P, T)
+        if fi > 0:
+            k += fi * LookupProps.TCondFunc(LookupProps.getTcondCoeffs("Ice", ktab), P, T)
+        return k
 
     def calcDens(rhotab, crosstab, P,T,RockPhases,RockPhaseDat,IceComp,AqComp,M,rockComp):
         """
-            Calculate density from table coefficients and P,T
+            Density of the cell (kg/m3): volumes of rock, water and ice add
         """
-        valsR_pre=[]
-        wtsR_pre=[]
-        if len(RockPhases) == 0:
-            for h in rockComp:
-                key = LookupProps.crossRef('undiff_rs', crosstab)
-                wtsR_pre.append(rockComp[h]/M)
-                C = LookupProps.getRhoCoeffs(key,rhotab)
-                valsR_pre.append(LookupProps.rhoFunc(C,P,T))
-        valsR=[]
-        wtsR=[]
-        for i,j in enumerate(RockPhases):
-            if j not in ['Bulk_rs']:
-                key = LookupProps.crossRef(j,crosstab)
-                wtsR.append(RockPhaseDat[i]['wt%']/100)
-                valsR.append(RockPhaseDat[i]['Density(kg/m3)'])
-        valsI=[]
-        wtsI=[]
-        for i,k in enumerate(IceComp):
-            wtsI.append(IceComp[k]/M)
-            C = LookupProps.getRhoCoeffs("H2O",rhotab) # assumes water
-            valsI.append(LookupProps.rhoFunc(C,P,T))
-        valsA=[]
-        wtsA=[]
-        for i,l in enumerate(AqComp):
-            wtsA.append(AqComp[l]/M)
-            C = LookupProps.getRhoCoeffs("Liquid water",rhotab) # Wrong! assumes everything is water
-            valsA.append(LookupProps.rhoFunc(C,P,T))
-        vals=valsR+valsI+valsA+valsR_pre
-        wts=wtsR+wtsI+wtsA+wtsR_pre
-
-        wts=wts/np.sum(wts)
-
-        nE = len(vals)
-        vol = 0
-        for i in range(nE):
-            vol=vol+wts[i]/vals[i]
-        rho = 1.0/vol
-        #rho = LookupProps.avgProps(vals,wts)
-        #print('rho:')
-        #print(vals)
-        #print(wts)
-        #print(rho) 
-        return rho
-
-
-
+        fr, fw, fi = LookupProps.massFractions(IceComp, AqComp, rockComp)
+        vol = 0.0
+        if fr > 0:
+            vol += fr / LookupProps.getRockDens(rhotab, crosstab, P, T, RockPhases, RockPhaseDat)
+        if fw > 0:  # assumes the pore fluid is pure water
+            vol += fw / LookupProps.rhoFunc(LookupProps.getRhoCoeffs("Liquid water", rhotab), P, T)
+        if fi > 0:  # "H2O" in rho.csv is water ice
+            vol += fi / LookupProps.rhoFunc(LookupProps.getRhoCoeffs("H2O", rhotab), P, T)
+        return 1.0 / vol
 
 
     def HeatCapFunc(C, P, T):

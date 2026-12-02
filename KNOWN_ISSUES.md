@@ -9,26 +9,7 @@ Line numbers refer to the code as of this file's last update.
 
 ## Bugs
 
-### Heat capacity of rock cells with pore water is overestimated
-`tables/lookupProps.py:84` (`calcHeatCap`), `WOW.py:328`
-
-The rock contribution is weighted by Perple_X's `Bulk_rs` wt% / 100, which is always
-1.0, no matter how much of the cell is rock. Pore water (`AqComp`) and ice are then
-added with their own mass fractions, so the weights sum to more than 1. The rock cell
-under the ocean reaches Cp ≈ 4,900–5,000 J/kg/K in the Demo case (expected ~1,000–2,500).
-Perple_X's bulk heat capacity also includes its fluid phase, which `extractPoreFluid`
-has already moved into `AqComp`, so that water may be counted twice.
-
-`cell_updateProp` then resets any Cp above 5,000 to 1,500 (a 70% drop), which hides
-the problem and makes results jump when a run lands either side of the cap: with
-native MEEMUM 6.9.0 that cell is reset 87 times between 49 and 86 Myr. The same
-weighting is used for thermal conductivity (`calcThermalCond`), where per-phase
-weights do sum to the rock fraction but the cell total is not normalised, and for
-density (`calcDens`, which does normalise).
-
-Fix: weight rock by `RockMass / M` (or normalise all weights), decide whether
-Perple_X's bulk Cp should exclude the fluid, and remove the 5,000 cap once values
-are sensible.
+None open (see "Fixed").
 
 ## Model behaviour to review
 
@@ -61,7 +42,10 @@ MEEMUM's answer changes at the ~1e-4 level when the last digits of T or P change
 the last digits sent to MEEMUM differ by up to ±23 K in interior temperature (RMS ~3 K)
 over a full history, and whether the Demo case still has an ocean at 4.567 Gyr flips
 between such runs. Conclusions that depend on details at this level should be checked
-with several runs or perturbed inputs.
+with several runs or perturbed inputs. Note: perturbing only the initial temperature by
+1e-9 K does not reproduce this noise (the difference is damped out, before and after the
+Dec 2026 property fix); the sensitivity shows when every MEEMUM call's input changes in
+the last digits. Measured noise (60–2000 Myr, rock cells): mean ~0 K, RMS ~4.6 K.
 
 ### Time step jumps from 0.1 to ~5.9 Myr at 5 Myr
 `thermal/thermalConduction.py:4`: the step is fixed at 0.1 Myr before 5 Myr and set by
@@ -83,8 +67,12 @@ Cp. The clamp also ignores the freezing-point depression computed elsewhere.
 - `aqStep.py:376, 390`: weight-to-molality conversions are approximate (comments in the
   code say so).
 - Fluid and ice properties assume pure water (`lookupProps.py:70, 76`).
-- Thermal conductivity is a mass-weighted arithmetic mean (an upper bound) and ignores
-  porosity.
+- Thermal conductivity of a cell is a mass-weighted arithmetic mean of rock, pore water
+  and ice (and of the rock's solid phases). An arithmetic mean is an upper bound; a
+  volume-weighted or geometric mean is more usual for porous rock.
+- MEEMUM 6.9.0's "Solid Heat Capacity (J/K/kg)" output line is not reliable (e.g.
+  5,594 J/kg/K at 600 °C, above the whole-system value even for nearly dry rock), so WOW
+  computes the solid heat capacity from the solid phases' Cp(J/K) and N(g) instead.
 
 ### Other simplifications
 - Undifferentiated cells melt at exactly 273.15 K (`callIceEquil`, `WOW.py:1610`).
@@ -96,6 +84,21 @@ Cp. The clamp also ignores the freezing-point depression computed elsewhere.
 
 ## Fixed
 
+### Heat capacity, conductivity and density of rock cells with pore water
+Fixed in the commit after bc3c8e2. `tables/lookupProps.py` weighted the rock by
+Perple_X's `Bulk_rs` wt%/100 (always 1.0) and added pore water and ice on top, so the
+weights summed to more than 1 (up to 1.7); the rock's heat capacity was Perple_X's
+whole-system value, which includes the fluid phase that `extractPoreFluid` had already
+moved to the pore water; conductivity and density weights mixed fractions of the
+Perple_X system with fractions of the cell. Heat capacity of porous rock cells was 5–40%
+too high (up to ~5,000 J/kg/K under the ocean), and `cell_updateProp` reset anything
+above 5,000 to 1,500. Now rock, water and ice are weighted by their mass fractions in the
+cell, the rock's properties come from its solid phases only, and Cp > 5,000 J/kg/K is
+only a warning. Effect on the Demo case: interior up to ~20 K warmer between 60 Myr and
+2 Gyr (mean +6 K), peak central temperature 736 K instead of 729 K, early core heat
+capacity ~1,000 instead of ~2,000–2,500 J/kg/K.
+
+### Earlier fixes
 See the git history on branch `baseline-setup` (9793052): rock pore-water freezing
 double-counted water (`self.Aqcomp` typo), fluid top cell IndexError, KeyErrors for
 elements missing from the rock or fluid composition, impurity placement, extracted-fluid
