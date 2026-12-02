@@ -108,7 +108,7 @@ only a warning. Effect on the Demo case: interior up to ~20 K warmer between 60 
 capacity ~1,000 instead of ~2,000–2,500 J/kg/K.
 
 ### Chlorine is tracked as an element
-Fixed in the commit after 6765835. Cl was a global constant (0.0141 wt% of the body,
+Fixed in 9e50cb2 (reference regenerated in the following commit). Cl was a global constant (0.0141 wt% of the body,
 always fully dissolved). It is now an element in the rock, water and ice inventories:
 initial amount and rock/ice split are parameters (`run_case.py --cl-total`, default 698
 ppm of the body, CI chondrites, Lodders 2003; `--cl-rock-fraction`, default 0.9; helper
