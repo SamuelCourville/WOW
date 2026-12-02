@@ -87,9 +87,19 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
     init_RockComp["IOM"] = 0
 
     # Potassium: k_total is the mass fraction of the body, all in the rock (default: CI
-    # chondrites, 544 ppm, Lodders 2003). 40K then follows K (WOW.Planet.set_k40).
+    # chondrites, 544 ppm, Lodders 2003). 40K then follows K.
     if k_total > 0:
         WOW.add_element(init_RockComp, "K", k_total)
+
+    # Uranium and thorium (CI chondrites, today: U 8.16 ppb, Th 29.8 ppb), back-decayed to
+    # CAI formation. They stay with the rock (WOW.rock_bound_elements); 235U, 238U and
+    # 232Th follow them.
+    U_today, Th_today, U235_frac_today = 0.00816e-6, 0.0298e-6, 0.71 / 100
+    U235_cai = WOW.calcOriginAbundance(U_today * U235_frac_today, "U235")
+    U238_cai = WOW.calcOriginAbundance(U_today * (1 - U235_frac_today), "U238")
+    Th232_cai = WOW.calcOriginAbundance(Th_today, "Th232")
+    WOW.add_element(init_RockComp, "U", U235_cai + U238_cai)
+    WOW.add_element(init_RockComp, "Th", Th232_cai)
 
     # Chlorine: cl_total is the mass fraction of the body (default: CI chondrites,
     # 698 ppm, Lodders 2003); cl_rock_fraction of it starts in the rock, the rest in the ice
@@ -97,20 +107,20 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
         WOW.add_element(init_RockComp, "Cl", cl_total * cl_rock_fraction)
         WOW.add_element(init_IceComp, "Cl", cl_total * (1 - cl_rock_fraction))
 
-    dilution = 0.20
-    Al_tot = (1 - dilution) * 8370e-6
-    K_tot = (1 - dilution) * 559e-6
-    U_tot = (1 - dilution) * 0.00816e-6
-    Th_tot = (1 - dilution) * 0.0298e-6
+    # Radioisotope abundances at CAI formation (mass fractions of the body), computed from
+    # the final element amounts so that each isotope/parent ratio is exact. WOW ties each
+    # isotope to its parent element (WOW.isotope_parents). No dilution factor.
+    rock_U = init_RockComp["U"]
     init_Radio = {
-        'Al26': Al_tot * 5e-5,
-        'U235': WOW.calcOriginAbundance(U_tot * 0.71 / 100, "U235"),
-        'U238': WOW.calcOriginAbundance(U_tot * (1 - 0.71 / 100), "U238"),
-        'Th232': WOW.calcOriginAbundance(Th_tot, "Th232"),
+        'Al26': init_RockComp["Al"] * 5e-5,      # 26Al/Al = 5e-5 at CAI (applied by mass)
+        'U235': rock_U * U235_cai / (U235_cai + U238_cai),
+        'U238': rock_U * U238_cai / (U235_cai + U238_cai),
+        'Th232': init_RockComp["Th"],
     }
-
-    if k_total <= 0:  # K not tracked: the old fixed 40K abundance
-        init_Radio['K40'] = WOW.calcOriginAbundance(K_tot * 0.0119 / 100, "K40")
+    if k_total > 0:
+        init_Radio['K40'] = init_RockComp["K"] * WOW.calcOriginAbundance(WOW.k40_k_ratio_today, "K40")
+    else:  # K not tracked: fixed 40K abundance from 559 ppm K
+        init_Radio['K40'] = WOW.calcOriginAbundance(559e-6 * WOW.k40_k_ratio_today, "K40")
 
     rho = 9.38e20 / (4.0 / 3.0 * np.pi * Radius ** 3)
     planet.initialize_comp("ceres", init_IceComp, init_RockComp, init_Radio,

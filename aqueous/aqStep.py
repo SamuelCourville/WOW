@@ -1,5 +1,6 @@
 from eq36 import *
 import numpy as np
+import WOW
 from diagnostics import MassBalanceError
 
 
@@ -346,6 +347,8 @@ def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
     for i in water:
         sum_w+=water[i]
 
+    # elements that stay with the rock (IOM, U, Th) take no part in the speciation
+    rock = {i: v for i, v in rock.items() if i not in WOW.rock_bound_elements}
     sum_r=0
     for i in rock:
         sum_r+=rock[i]

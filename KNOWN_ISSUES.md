@@ -13,12 +13,12 @@ None open (see "Fixed").
 
 ## Model behaviour to review
 
-### Radioisotope inventories are not exactly conserved
-Radioisotopes other than 40K (26Al, 235U, 238U, 232Th) are stored per cell as mass
-fractions (`RIComp`) and rescaled by `matTrans.squishRocks` when rock moves between
-cells. Their totals drift from pure radioactive decay: +0.5% (U, Th) by 4 Gyr in the Demo
-case, +1.3% when K is tracked. 40K is exact because it is derived from element K every
-step. The same could be done by tying 26Al to Al and tracking U and Th as elements.
+### Organic matter (IOM)
+Insoluble organic matter is carried in the rock as a passive `IOM` entry
+(`WOW.rock_bound_elements`) but never reacts (`organicBreakdown` in `rock/rockEquil.py` is
+not called), and the Demo case sets it to 0. The old 0.8 "dilution" of radioisotope
+abundances stood in for organic matter displacing rock; it has been removed, and organic
+matter needs a proper implementation.
 
 ### Ocean chemistry: ocean cells are an HCl solution and every EQ6 run fails
 The fluid Perple_X releases carries H, O, N (and a little C), but no cations; EQ3NR
@@ -135,6 +135,19 @@ mass balance is now checked every step (`WOW.mass_balance_rtol`) and recorded by
 `run_case.py`; all elements, Cl included, are conserved to ~1e-15 over a full run.
 Until leaching is added, rock Cl stays in the rock. With the defaults the initial ice is
 ~7 wt% Cl (10% of the body's Cl in 0.1% of its mass).
+
+### All radioisotopes follow their parent elements; U and Th stay with the rock
+Radioisotopes were stored per cell as fixed mass fractions and rescaled by `squishRocks`
+when rock moved, so their inventories drifted (+0.5% for U and Th by 4 Gyr, +1.3% with K
+tracked). Now `WOW.isotope_parents` ties 40K to K, 26Al to Al, 235U and 238U to U, and
+232Th to Th: `initialize_comp` turns each isotope's initial abundance into a fixed fraction
+of its parent, and every step (start and end) a cell's isotope is its parent mass times
+that fraction times decay (`Planet.set_tied_isotopes`). Inventories now follow pure decay
+to ~1e-15. U and Th are tracked as elements in the rock (CI: 8.16 and 29.8 ppb today,
+back-decayed to CAI) and listed in `WOW.rock_bound_elements` with IOM: they are never sent
+to Perple_X or EQ3/6 (nor counted in EQ3/6's rock normalisation) and never dissolve. The
+Demo setup no longer applies the 0.8 dilution factor; 26Al uses the rock's Al with
+26Al/Al = 5e-5 at CAI (by mass, as before).
 
 ### Potassium is tracked as an element; 40K follows K
 d5d9748, 1f4a8c3. K (default 544 ppm of the body, CI chondrites, Lodders 2003, all in

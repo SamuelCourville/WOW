@@ -74,7 +74,7 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
     diffComp = {} # composition minus IOM
     sumComp = 0
     for key in Comp:    
-        if not key=="IOM": #Ignore IOM component
+        if key not in WOW.rock_bound_elements:  # IOM, U, Th: not sent to Perple_X
             diffComp[key]=Comp[key]
             sumComp += Comp[key]
     for key in AqComp:

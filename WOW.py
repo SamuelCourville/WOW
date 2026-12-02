@@ -31,9 +31,19 @@ dissolved_only_elements = {"Cl"}
 # the body is mixed to one composition every step (the original behaviour).
 pore_mixing_timescale_yr = 0.0
 
-# 40K/K mass ratio at present. When a composition contains K, each cell's 40K is this
-# ratio (back-decayed to the cell's time) times the cell's K, so 40K heat follows K.
+# 40K/K mass ratio at present (used to set up the 40K abundance; see run_case.py)
 k40_k_ratio_today = 0.0119 / 100
+
+# Radioisotopes that follow a parent element tracked in the compositions. When the parent
+# is present, initialize_comp turns the isotope's initial abundance into a fixed fraction
+# of the parent (at CAI formation). Every step a cell's isotope is then its parent
+# element mass (rock + water + ice) times that fraction times radioactive decay, so the
+# heat goes wherever the element goes and isotope inventories are conserved exactly.
+isotope_parents = {"K40": "K", "Al26": "Al", "U235": "U", "U238": "U", "Th232": "Th"}
+
+# Elements that always stay with the rock: never sent to Perple_X or EQ3/6 (and not part
+# of their normalisation), never dissolved; they move only when rock moves.
+rock_bound_elements = {"IOM", "U", "Th"}
 
 # Element mass balance is checked every time step: a warning is recorded if any
 # element's total mass drifts from its initial value by more than this fraction.
@@ -588,7 +598,7 @@ class Planet:
         self.cpTable=LookupProps.loadcp()
         self.perpTable=LookupProps.loadperp()
         self.mass_balance_check=dict()
-        self.k40_ratio0=None    # 40K/K mass ratio at CAI formation, when K is tracked as an element
+        self.tied_isotopes={}   # {isotope: (parent element, isotope/parent mass ratio at CAI formation)}
 
     def timeStep(self,k):
         """
@@ -619,9 +629,9 @@ class Planet:
         outcome = [None] * nr  # (Neq36, iceImpT) for each cell
 
         def heat_decay(i):
-            # 40K follows K: set it from the cell's K at the start of the interval
-            if self.k40_ratio0 is not None:
-                self.set_k40(self.grid[k,i], 0.0 if k == 0 else self.times[k-1])
+            # isotopes follow their parent elements: set them at the start of the interval
+            if self.tied_isotopes:
+                self.set_tied_isotopes(self.grid[k,i], 0.0 if k == 0 else self.times[k-1])
             # for first time step only. Calculate how much decay occurs before model starts.
             if k==0:
                 self.grid[k,i].cell_decay(self.times[k])
@@ -751,6 +761,13 @@ class Planet:
         self.updateBulk(k)
 
         #self.check_mass_balance(k, "after temp and bulk")
+
+        # Isotopes that follow a parent element: re-derive them after transport and mass
+        # updates, so the stored state always matches the parent elements (squishRocks'
+        # rescaling of RIComp does not apply to them)
+        if self.tied_isotopes:
+            for i in range(self.nr):
+                self.set_tied_isotopes(self.grid[k,i], self.times[k])
 
         # Copy cells into next time step
         for i in range(0,self.nr):
@@ -1004,14 +1021,16 @@ class Planet:
             i=i+1
     
 
-    def set_k40(self, cell, time):
+    def set_tied_isotopes(self, cell, time):
         """
-           Set a cell's 40K (mass fraction of the cell) from its K in rock, water and ice,
-           using the 40K/K ratio at the given time (seconds after CAIs).
+           Set a cell's radioisotopes that follow a parent element (mass fractions of the cell)
+           from the parent's mass in rock, water and ice, using the isotope/parent ratio
+           decayed to the given time (seconds after CAIs).
         """
-        k_mass = cell.RockComp.get("K", 0.0) + cell.AqComp.get("K", 0.0) + cell.IceComp.get("K", 0.0)
-        ratio = Decay.calcDecayFrac("K40", self.k40_ratio0, time)
-        cell.RIComp["K40"] = k_mass / cell.Mass * ratio if cell.Mass > 0 else 0.0
+        for iso, (parent, ratio0) in self.tied_isotopes.items():
+            m = cell.RockComp.get(parent, 0.0) + cell.AqComp.get(parent, 0.0) + cell.IceComp.get(parent, 0.0)
+            ratio = Decay.calcDecayFrac(iso, ratio0, time)
+            cell.RIComp[iso] = m / cell.Mass * ratio if cell.Mass > 0 else 0.0
 
     def initialize_comp(self,name,initIceComp,initRockComp, initRIComp, initTemp, initRho, initK, initCp):
         """
@@ -1035,13 +1054,14 @@ class Planet:
         self.grid[0,0].RockComp=initRockComp
         #self.grid[0,0].OrgComp=initOrgComp
         #self.grid[0,0].OrigOrgMass=initOrgMass
-        # If K is tracked as an element, 40K is derived from it every step (see set_k40)
-        if "K" in initRockComp or "K" in initIceComp:
-            self.k40_ratio0 = Decay.calcOriginAbund(k40_k_ratio_today, "K40")
-            if "K40" in initRIComp:
-                diagnostics.warn("k40_from_K", "K is tracked as an element, so the given K40 abundance "
-                                               "is ignored; 40K follows each cell's K")
-                initRIComp = {i: v for i, v in initRIComp.items() if i != "K40"}
+        # Isotopes whose parent element is in the composition follow it (set_tied_isotopes):
+        # their initial abundance becomes a fixed fraction of the parent at CAI formation
+        self.tied_isotopes = {}
+        for iso, parent in isotope_parents.items():
+            parent_total = initRockComp.get(parent, 0.0) + initIceComp.get(parent, 0.0)
+            if iso in initRIComp and parent_total > 0:
+                self.tied_isotopes[iso] = (parent, initRIComp[iso] / parent_total)
+        initRIComp = {i: v for i, v in initRIComp.items() if i not in self.tied_isotopes}
         self.grid[0,0].RIComp=initRIComp
         self.grid[0,0].Temp=initTemp
         self.grid[0,0].Dens=initRho
