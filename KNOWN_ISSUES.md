@@ -22,12 +22,11 @@ be implemented; the old unused `organicBreakdown`/`IOM` code in `rock/rockEquil.
 starting point). Its physical properties are temporary constants
 (`WOW.organic_properties`: 1400 kg/m3, 1300 J/kg/K, 0.3 W/m/K).
 
-### Nitrogen inventory
-The Demo rock has 0.417 wt% N, about 1.9x the N of the CI composition used in the Ceres
-paper notebook (0.271 wt%) after scaling for its extra water; the origin of the extra N is
-unclear. Perple_X has no N-bearing solid, so all inorganic N goes to the fluid: 87-93% of
-the N is dissolved in water from ~26 Myr on. An NH4-bearing phyllosilicate or similar
-would be needed to keep N in the rock.
+### Nitrogen has no solid host
+Perple_X has no N-bearing solid, so all inorganic N goes to the fluid and ends up
+dissolved (87-93% of the inorganic N from ~26 Myr on, in the Demo before d15547f). An
+NH4-bearing phyllosilicate or similar would be needed to keep N in the rock. (The Demo
+rock's N was 0.417 wt%, ~1.9x the Ceres paper's CI value; it is now 0.271 wt%, d15547f.)
 
 ### Water-rock leaching with EQ3/6 (experimental, off by default)
 `WOW.eq36_leaching` (run_case.py `--leaching`): when a rock cell's EQ3/6 runs, its pore water
