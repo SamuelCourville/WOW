@@ -69,7 +69,7 @@ _wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 # Model setup (mirrors Demo.ipynb)
 # ----------------------------------------------------------------------------
 def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_temp=0.0,
-               cl_total=698e-6, cl_rock_fraction=0.9):
+               cl_total=698e-6, cl_rock_fraction=0.9, k_total=544e-6):
     Radius = 480000
     planet = WOW.Planet(nr, start_myr * 1e6 * YR, end_myr * 1e6 * YR, Radius,
                         maxnt, temp_step, press_step)
@@ -86,6 +86,11 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
         init_IceComp[k] *= ICE_frac / 100
     init_RockComp["IOM"] = 0
 
+    # Potassium: k_total is the mass fraction of the body, all in the rock (default: CI
+    # chondrites, 544 ppm, Lodders 2003). 40K then follows K (WOW.Planet.set_k40).
+    if k_total > 0:
+        WOW.add_element(init_RockComp, "K", k_total)
+
     # Chlorine: cl_total is the mass fraction of the body (default: CI chondrites,
     # 698 ppm, Lodders 2003); cl_rock_fraction of it starts in the rock, the rest in the ice
     if cl_total > 0:
@@ -99,11 +104,13 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
     Th_tot = (1 - dilution) * 0.0298e-6
     init_Radio = {
         'Al26': Al_tot * 5e-5,
-        'K40': WOW.calcOriginAbundance(K_tot * 0.0119 / 100, "K40"),
         'U235': WOW.calcOriginAbundance(U_tot * 0.71 / 100, "U235"),
         'U238': WOW.calcOriginAbundance(U_tot * (1 - 0.71 / 100), "U238"),
         'Th232': WOW.calcOriginAbundance(Th_tot, "Th232"),
     }
+
+    if k_total <= 0:  # K not tracked: the old fixed 40K abundance
+        init_Radio['K40'] = WOW.calcOriginAbundance(K_tot * 0.0119 / 100, "K40")
 
     rho = 9.38e20 / (4.0 / 3.0 * np.pi * Radius ** 3)
     planet.initialize_comp("ceres", init_IceComp, init_RockComp, init_Radio,
@@ -189,6 +196,9 @@ def main():
     p.add_argument("--steps", type=int, default=200, help="max time steps")
     p.add_argument("--start-myr", type=float, default=4.5)
     p.add_argument("--end-myr", type=float, default=4567)
+    p.add_argument("--k-total", type=float, default=544e-6,
+                   help="potassium mass fraction of the body, all in the rock (default: CI chondrites, "
+                        "Lodders 2003); 0 = not tracked, fixed 40K abundance as before")
     p.add_argument("--cl-total", type=float, default=698e-6,
                    help="chlorine mass fraction of the body (default: CI chondrites, Lodders 2003)")
     p.add_argument("--cl-rock-fraction", type=float, default=0.9,
@@ -200,7 +210,7 @@ def main():
     diagnostics.reset()
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
-                        args.cl_total, args.cl_rock_fraction)
+                        args.cl_total, args.cl_rock_fraction, args.k_total)
 
     step_log = []
     status, err = "ok", None

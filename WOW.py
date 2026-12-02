@@ -26,6 +26,10 @@ perplex_files = {
 # into the rock, e.g. Cl as halite).
 dissolved_only_elements = {"Cl"}
 
+# 40K/K mass ratio at present. When a composition contains K, each cell's 40K is this
+# ratio (back-decayed to the cell's time) times the cell's K, so 40K heat follows K.
+k40_k_ratio_today = 0.0119 / 100
+
 # Element mass balance is checked every time step: a warning is recorded if any
 # element's total mass drifts from its initial value by more than this fraction.
 mass_balance_rtol = 1e-9
@@ -579,6 +583,7 @@ class Planet:
         self.cpTable=LookupProps.loadcp()
         self.perpTable=LookupProps.loadperp()
         self.mass_balance_check=dict()
+        self.k40_ratio0=None    # 40K/K mass ratio at CAI formation, when K is tracked as an element
 
     def timeStep(self,k):
         """
@@ -609,6 +614,9 @@ class Planet:
         outcome = [None] * nr  # (Neq36, iceImpT) for each cell
 
         def heat_decay(i):
+            # 40K follows K: set it from the cell's K at the start of the interval
+            if self.k40_ratio0 is not None:
+                self.set_k40(self.grid[k,i], 0.0 if k == 0 else self.times[k-1])
             # for first time step only. Calculate how much decay occurs before model starts.
             if k==0:
                 self.grid[k,i].cell_decay(self.times[k])
@@ -985,6 +993,15 @@ class Planet:
             i=i+1
     
 
+    def set_k40(self, cell, time):
+        """
+           Set a cell's 40K (mass fraction of the cell) from its K in rock, water and ice,
+           using the 40K/K ratio at the given time (seconds after CAIs).
+        """
+        k_mass = cell.RockComp.get("K", 0.0) + cell.AqComp.get("K", 0.0) + cell.IceComp.get("K", 0.0)
+        ratio = Decay.calcDecayFrac("K40", self.k40_ratio0, time)
+        cell.RIComp["K40"] = k_mass / cell.Mass * ratio if cell.Mass > 0 else 0.0
+
     def initialize_comp(self,name,initIceComp,initRockComp, initRIComp, initTemp, initRho, initK, initCp):
         """
            Initializes the composition of the model.
@@ -1007,6 +1024,13 @@ class Planet:
         self.grid[0,0].RockComp=initRockComp
         #self.grid[0,0].OrgComp=initOrgComp
         #self.grid[0,0].OrigOrgMass=initOrgMass
+        # If K is tracked as an element, 40K is derived from it every step (see set_k40)
+        if "K" in initRockComp or "K" in initIceComp:
+            self.k40_ratio0 = Decay.calcOriginAbund(k40_k_ratio_today, "K40")
+            if "K40" in initRIComp:
+                diagnostics.warn("k40_from_K", "K is tracked as an element, so the given K40 abundance "
+                                               "is ignored; 40K follows each cell's K")
+                initRIComp = {i: v for i, v in initRIComp.items() if i != "K40"}
         self.grid[0,0].RIComp=initRIComp
         self.grid[0,0].Temp=initTemp
         self.grid[0,0].Dens=initRho
