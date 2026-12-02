@@ -21,6 +21,26 @@ perplex_files = {
     "options": _perplex_data + "perplex_option_687_20191118_v15.dat",
 }
 
+# Water-rock equilibrium with EQ3/6 ("leaching"). When on, every time a rock cell's EQ3/6
+# calculation runs, its pore water is equilibrated with its rock and the dissolved amount
+# of every element except H and O (which are the water itself) is set to the EQ3/6 result,
+# moving the difference between rock and water. Those elements then stay dissolved when
+# Perple_X re-equilibrates the rock (see is_dissolved_only).
+eq36_leaching = False
+
+# Perple_X phases that do not react with water at these conditions: left out of the rock
+# that EQ3/6 equilibrates with the pore water (graphite is also suppressed in EQ3/6).
+eq36_inert_phases = {"gph"}
+
+# Water:rock mass ratio of that equilibrium: each kg of pore water reacts with 1/ratio kg
+# of the cell's rock (all of it if the cell has less).
+water_rock_ratio = 1.0
+
+# EQ3/6 runs for a cell only after a significant change since its last EQ3/6 calculation:
+# temperature (K), pressure (fraction), or any element's mass fraction of the water or the
+# rock (fraction; elements below 1e-5 of the total are ignored).
+eq36_trigger = {"T": 5.0, "P": 0.05, "composition": 0.02}
+
 # Elements that stay dissolved in pore water when Perple_X re-equilibrates a rock cell
 # (Perple_X's molecular fluid cannot carry them; they would otherwise be precipitated
 # into the rock, e.g. Cl as halite).
@@ -44,6 +64,16 @@ isotope_parents = {"K40": "K", "Al26": "Al", "U235": "U", "U238": "U", "Th232": 
 # Elements that always stay with the rock: never sent to Perple_X or EQ3/6 (and not part
 # of their normalisation), never dissolved; they move only when rock moves.
 rock_bound_elements = {"IOM", "U", "Th"}
+
+def is_dissolved_only(element):
+    """
+        True if this element, when dissolved in pore water, stays in the water when Perple_X
+        re-equilibrates the rock or a cell copies its rock composition
+    """
+    if eq36_leaching:
+        return element not in ("H", "O")
+    return element in dissolved_only_elements
+
 
 # Element mass balance is checked every time step: a warning is recorded if any
 # element's total mass drifts from its initial value by more than this fraction.
@@ -160,6 +190,7 @@ class gridCell:
         self.doUpdate=0       # Flag to decide whether or not to reequilibrate aqueous component
 
         self.onlyonce = True
+        self.aq_last = None   # (T, P, water fractions, rock fractions) at the last EQ3/6 calculation
         # Currently, when thermodynamic equilibrium predicts a change in composition, it saves the ammount of heat required, or produced,
         # into the latent heat variable. Temperature of the cell cannot be increased until a latent heat deficit is accounted for. 
         # This method is backwards. The latent heat should be addressed in concurance with equilibrium, not afterwards. But that's tough to do.
@@ -193,16 +224,93 @@ class gridCell:
            Store the result of an EQ3/6 calculation (from callAqEquil for kind="fluid",
            callAqRockEquil for kind="rock") on the cell.
         """
+        dissolved = None
         if kind == "fluid":
             newpH, newpH2, newMin, newAq, newAct, newGas, addH = result
         else:
-            newAq, newAct, newpH, newpH2, newGas, newMin = result
+            newAq, newAct, newpH, newpH2, newGas, newMin, dissolved = result
         self.AqSpec = newAq
         self.AqAct = newAct
         self.pH = newpH
         self.pH2 = newpH2
         self.AqGas = newGas
         self.AqMin = newMin
+        if dissolved is not None and eq36_leaching:
+            self.leach(dissolved)
+        self.aq_last = self.aq_state()
+
+    def leach(self, dissolved):
+        """
+           Set the pore water's dissolved load to the water-rock equilibrium from EQ3/6:
+           for every element except H and O (and rock-bound ones), move the difference
+           between the equilibrium amount and the current amount between rock and water,
+           never taking more than either holds. Conserves every element exactly.
+               dissolved - {element: kg dissolved at equilibrium} for this cell's water
+        """
+        elements = (set(self.RockComp) | set(self.AqComp) | set(dissolved)) - {"H", "O"} - rock_bound_elements
+        for e in sorted(elements):
+            current = self.AqComp.get(e, 0.0)
+            delta = dissolved.get(e, 0.0) - current
+            delta = min(delta, self.RockComp.get(e, 0.0))   # cannot dissolve more than the rock has
+            delta = max(delta, -current)                     # cannot precipitate more than is dissolved
+            if delta != 0.0:
+                self.AqComp[e] = current + delta
+                self.RockComp[e] = self.RockComp.get(e, 0.0) - delta
+
+    def reactive_rock(self):
+        """
+           The rock composition (kg) that EQ3/6 may react with the pore water: the cell's rock
+           without rock-bound elements and without the phases in eq36_inert_phases
+        """
+        rock = {e: v for e, v in self.RockComp.items() if e not in rock_bound_elements}
+        names = list(self.RockPhases)
+        def base(n):
+            return (n[:-3] if n.endswith("_rs") else n).split("_")[0]
+        solids = [(n, d) for n, d in zip(names, self.RockPhaseDat)
+                  if n != "Bulk_rs" and base(n) != "F" and isinstance(d, dict)]
+        total = sum(d.get("wt%", 0.0) for _, d in solids)
+        if total <= 0:
+            return rock
+        rock_mass = sum(rock.values())
+        for n, d in solids:
+            if base(n) in eq36_inert_phases:
+                phase_mass = d["wt%"] / total * rock_mass
+                for e in rock:
+                    x = d.get(e, 0.0)
+                    if x == x and x > 0:
+                        rock[e] = max(0.0, rock[e] - phase_mass * x / 100)
+        return rock
+
+    def aq_state(self):
+        """
+           Temperature, pressure and water/rock compositions (mass fractions) used to decide
+           when EQ3/6 needs to run again
+        """
+        def fractions(comp):
+            tot = sum(comp.values())
+            return {e: v / tot for e, v in comp.items()} if tot > 0 else {}
+        return (self.Temp, self.Press, fractions(self.AqComp), fractions(self.RockComp))
+
+    def aq_update_needed(self):
+        """
+           True if the cell has changed significantly (eq36_trigger) since its last EQ3/6
+           calculation, or has never had one
+        """
+        if self.aq_last is None:
+            return True
+        T0, P0, w0, r0 = self.aq_last
+        T1, P1, w1, r1 = self.aq_state()
+        if abs(T1 - T0) >= eq36_trigger["T"]:
+            return True
+        if abs(P1 - P0) > eq36_trigger["P"] * max(abs(P0), 1e5):
+            return True
+        for a, b in ((w0, w1), (r0, r1)):
+            for e in set(a) | set(b):
+                x, y = a.get(e, 0.0), b.get(e, 0.0)
+                big = max(x, y)
+                if big >= 1e-5 and abs(x - y) / big > eq36_trigger["composition"]:
+                    return True
+        return False
 
     def cell_equilibrate(self,k,perplex,eq36,name,M_Cl,aq_jobs=None):
         """
@@ -249,7 +357,7 @@ class gridCell:
                 self.AqGas={}
                 self.AqMin={}
                 self.Celltype=cellTypes.ICE
-            if "H" in self.AqComp and not frozen and eq36: # I changed this to exclude temperature.
+            if "H" in self.AqComp and not frozen and self.aq_update_needed():
                 args = (dict(AqCompH2O), self.Press, self.Temp, name, self.ind, M_Cl)
                 if aq_jobs is None:
                     self.apply_aq_result("fluid", aqStep.callAqEquil(*args))
@@ -272,8 +380,8 @@ class gridCell:
 
         # Rock cell uses perplex equilibration
         if ct==cellTypes.ROCK:
-            if "H" in self.AqComp and eq36:
-                WR=1
+            if "H" in self.AqComp:
+                WR=water_rock_ratio
                 AqCompH2O = aqStep.refactor_water(self.AqComp)
                 heat2, frozen, newIceComp = aqStep.simple_freeze(AqCompH2O, self.AqComp, self.Temp)
                 if frozen:
@@ -284,8 +392,8 @@ class gridCell:
                         self.IceComp[el] = self.IceComp.get(el, 0) + m
                     self.AqComp = {}
                     self.latentFreeze = heat2
-                if not frozen and self.Temp<700: # and False: Add no AQ flag
-                    args = (dict(self.RockComp), dict(self.AqComp), self.Press, self.Temp, WR, name, self.ind, M_Cl)
+                if not frozen and eq36_temperature_ok(self.Temp, self.Press) and self.aq_update_needed():
+                    args = (self.reactive_rock(), dict(self.AqComp), self.Press, self.Temp, WR, name, self.ind, M_Cl)
                     if aq_jobs is None:
                         self.apply_aq_result("rock", aqStep.callAqRockEquil(*args))
                     else:
@@ -296,7 +404,7 @@ class gridCell:
                 if success:
                     # Perple_X equilibrated the rock plus the pore water (except elements
                     # that stay dissolved); tempRC holds mass fractions of that total.
-                    kept = {e: m for e, m in self.AqComp.items() if e in dissolved_only_elements}
+                    kept = {e: m for e, m in self.AqComp.items() if is_dissolved_only(e)}
                     merged = self.getRockMass() + self.getWaterMass() - sum(kept.values())
                     self.MaxOrgTemp=NOT
                     self.RockComp=tempRC
@@ -445,6 +553,7 @@ class gridCell:
         self.latentFreeze = OldCell.latentFreeze
         self.lastEnthalpy = OldCell.lastEnthalpy
         self.onlyonce = OldCell.onlyonce
+        self.aq_last = OldCell.aq_last
         
     def calc_vol(self):
         """
@@ -926,7 +1035,7 @@ class Planet:
         # The pore water joins the rock (as at a Perple_X step), except elements that stay dissolved
         kept = {}
         for key in self.grid[k, i].AqComp:
-            if key in dissolved_only_elements:
+            if is_dissolved_only(key):
                 kept[key] = self.grid[k, i].AqComp[key]
                 continue
             self.grid[k, i].RockComp[key] = self.grid[k, i].RockComp.get(key, 0) + self.grid[k, i].AqComp[key]

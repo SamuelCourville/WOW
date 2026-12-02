@@ -206,6 +206,10 @@ def main():
     p.add_argument("--steps", type=int, default=200, help="max time steps")
     p.add_argument("--start-myr", type=float, default=4.5)
     p.add_argument("--end-myr", type=float, default=4567)
+    p.add_argument("--water-rock-ratio", type=float, default=1.0,
+                   help="W:R mass ratio of the water-rock EQ3/6 equilibrium")
+    p.add_argument("--leaching", action="store_true",
+                   help="experimental: EQ3/6 water-rock equilibrium sets the pore water's dissolved load")
     p.add_argument("--mixing-timescale", type=float, default=0.0,
                    help="pore water / ocean exchange timescale in years (0 = well mixed)")
     p.add_argument("--k-total", type=float, default=544e-6,
@@ -221,6 +225,8 @@ def main():
 
     diagnostics.reset()
     WOW.pore_mixing_timescale_yr = args.mixing_timescale
+    WOW.water_rock_ratio = args.water_rock_ratio
+    WOW.eq36_leaching = args.leaching
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
                         args.cl_total, args.cl_rock_fraction, args.k_total)

@@ -15,18 +15,19 @@ class aqStep:
     '''
         Class to handle aqueous equilibration functions
     '''
-    def callAqRockEquil(rockDict, waterDict, press, temp, WR, name, ind, M_Cl):
+    def callAqRockEquil(rockDict, waterDict, press, temp, WR, name, ind, M_Cl=None):
         '''
-            Call EQ36 files with rock
+            Equilibrate a rock cell's pore water with its rock (see runEq36_rock). Returns
+            species, activities, pH, pH2, gases, minerals, and the dissolved amount of each
+            element at equilibrium (kg; None if there was no result).
         '''
-        #calcWR() 
         heat=0
-        if waterDict["H"]>0 and waterDict["O"]>0:
+        if waterDict.get("H", 0)>0 and waterDict.get("O", 0)>0:
             innitEQfiles(name, str(ind))
-            pH, pH2, precip, aqSpec, aqAct, aqGas, heat = runEq36_rock(temp, press, waterDict, rockDict, WR, name, str(ind), M_Cl)
-            return aqSpec, aqAct, pH, pH2, aqGas, precip
+            pH, pH2, precip, aqSpec, aqAct, aqGas, heat, dissolved = runEq36_rock(temp, press, waterDict, rockDict, WR, name, str(ind), M_Cl)
+            return aqSpec, aqAct, pH, pH2, aqGas, precip, dissolved
         else:
-            return {}, {}, 0, 0, {}, {}
+            return {}, {}, 0, 0, {}, {}, None
 
     def callAqEquil(waterDict,press,temp,name,ind, M_Cl):
         '''
@@ -40,7 +41,7 @@ class aqStep:
         #    if i in waterDict:
         #        ElstoAdd[i]=waterDict[i]
         #        waterDict[i]=0
-        if temp<263:#checkEQfileExist(name,ind): # use FREZchem here for brine
+        if temp<263 or not eq36_temperature_ok(temp, press):  # below 263 K: brine, use FREZCHEM eventually
             aqSpec={}
             aqGas={}
             aqAct={}
@@ -331,45 +332,76 @@ def runEq36(Temperature,Pressure,water,name,ind,M_Cl=None):
     return pH, pH2, endMin, endAq, endActs, endFugs, heat
 
 
+# Molar masses (g/mol) of the elements EQ3/6 can take as reactant or solute
+MOLAR_MASS = {"H": 1.008, "C": 12.011, "N": 14.007, "O": 15.999, "Na": 22.990, "Mg": 24.305,
+              "Al": 26.982, "Si": 28.086, "S": 32.06, "Cl": 35.453, "K": 39.098, "Ca": 40.078,
+              "Fe": 55.845}
+
+
+# EQ3NR basis species that carry each dissolved element of the starting solution
+BASIS_SPECIES = {"C": "HCO3-", "N": "NH3(aq)", "S": "HS-", "Na": "Na+", "K": "K+", "Mg": "Mg++",
+                 "Ca": "Ca++", "Fe": "Fe++", "Al": "Al+++", "Si": "SiO2(aq)", "Cl": "Cl-"}
+
+
+def eq36_temperature_ok(tempK, pressPa):
+    '''
+        True if the temperature is within the range of the EQ3/6 database used at this pressure
+    '''
+    lo, hi = temperature_limits(pressPa * 1e-5)
+    return lo <= tempK - 273.15 <= hi
+
+
 def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
     '''
-        Run EQ36 files with rock (M_Cl is ignored: Cl- comes from the pore water)
+        Equilibrate a cell's pore water with its rock using EQ3/6. EQ3NR starts from a
+        neutral chloride brine (the water's and reacting rock's Cl- balanced by Na+, then K+);
+        EQ6 then reacts in everything else: the rest of the dissolved load and the rock.
+            water - pore water composition (kg of each element)
+            rock - composition of the rock that can react (kg of each element; inert phases
+                   such as graphite already removed)
+            WR - water:rock mass ratio: the pore water is in equilibrium with 1/WR kg per kg of
+                 water of the cell's rock plus dissolved inventory (all of it if the cell has less)
+        Returns pH, pH2, minerals, species, activities, gases, heat, and the amount of each
+        element dissolved at equilibrium for this cell (kg, H and O excluded), or None if
+        EQ3NR did not converge.
     '''
     ni = name + str(ind)
     mH2 = 0.0000000000
 
-    refacted_w=aqStep.refactor_water(water)
-    mCl = chloride_molality(refacted_w)
-    Wmass=refacted_w["H2O"]
-    Rmass = Wmass / WR
+    refacted_w = aqStep.refactor_water(water)
+    Wmass = refacted_w["H2O"]                      # kg of solvent water in the cell
+    rock = {i: v for i, v in rock.items() if i not in WOW.rock_bound_elements and v > 0}
+    rock_total = sum(rock.values())
+    reacting = min(Wmass / WR, rock_total) if WR > 0 else rock_total
+    frac = reacting / rock_total if rock_total > 0 else 0.0
 
-    sum_w=0
-    for i in water:
-        sum_w+=water[i]
+    # Everything to equilibrate, mol per kg of solvent. The water is in equilibrium with the
+    # fraction `frac` of the cell's combined inventory (rock plus what is already dissolved),
+    # so repeating the calculation with nothing changed gives the same result: soluble
+    # elements do not accumulate with the number of calls.
+    total = {}
+    for e, m in refacted_w.items():
+        if e == "H2O" or m <= 0:
+            continue
+        share = 1.0 if e in ("H", "O") else frac   # H or O left over from forming H2O
+        total[e] = total.get(e, 0.0) + share * m / (MOLAR_MASS[e] / 1000) / Wmass
+    for e, m in rock.items():
+        total[e] = total.get(e, 0.0) + frac * m / (MOLAR_MASS[e] / 1000) / Wmass
+    # Starting solution (EQ3NR): all chloride, balanced by Na+ then K+ (H+ only for the rest)
+    mCl = total.pop("Cl", 0.0)
+    mNa = min(total.get("Na", 0.0), mCl)
+    mK = min(total.get("K", 0.0), mCl - mNa)
+    total["Na"] = total.get("Na", 0.0) - mNa
+    total["K"] = total.get("K", 0.0) - mK
+    # Reactant (EQ6): everything else
+    moles = {e: n for e, n in total.items() if n > 0}
 
-    # elements that stay with the rock (IOM, U, Th) take no part in the speciation
-    rock = {i: v for i, v in rock.items() if i not in WOW.rock_bound_elements}
-    sum_r=0
-    for i in rock:
-        sum_r+=rock[i]
-
-    react_wts={}
-    for i in refacted_w:
-        if not i=="H2O":
-            react_wts[i]=refacted_w[i]/sum_w
-    if sum_r>0:
-        for i in rock:
-            if i in react_wts:
-                react_wts[i]+=rock[i]/sum_r/WR
-            else:
-                react_wts[i] = rock[i]/sum_r/WR
-
-    w = convert_norm_wt_to_Mol(react_wts)
-
-    updateSpecialReactant(w, ni)
+    updateSpecialReactant(moles, ni)
     updateAQ(mH2, mCl, name + str(ind))
+    setBasisMolality("Na+", max(mNa, 1e-19), ni)
+    setBasisMolality("K+", max(mK, 1e-19), ni)
     if not runModel(Temperature, Pressure, name, str(ind)):
-        return NO_AQ_RESULT()
+        return NO_AQ_RESULT() + (None,)
     N, Xi = numberOfSteps(ni)
     minerals = extractProduct(N, ni)
     Aqs, Acts = extractAq(N, ni)
@@ -385,7 +417,12 @@ def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
     for i in endMin:
         endMin[i] = (10 ** endMin[i]) / 55.55
 
-    return pH, pH2, endMin, endAq, endActs, endFugs, heat
+    # dissolved amount of each element at equilibrium, for this cell's water (kg)
+    molal, solvent = extractElements(ni)
+    dissolved = {e: molal.get(e, 0.0) * solvent * Wmass * MOLAR_MASS[e] / 1000
+                 for e in MOLAR_MASS if e not in ("H", "O")}
+
+    return pH, pH2, endMin, endAq, endActs, endFugs, heat, dissolved
 
 def convert_WttoMol(w):
     '''

@@ -113,6 +113,24 @@ def updateReactant3i(reactant, molality, name):
     stringReplace = "|"+reactant.ljust(48," ")+"| "+scientific_notation+"|Molality        |\n"
     return replaceLine(file3i, string, stringReplace, 0)
 
+def setBasisMolality(species, molality, name):
+    '''
+        Set the concentration of an aqueous basis species in a cell's EQ3NR input. Only the
+        species' own concentration line is changed (not, e.g., a basis-switch line that
+        mentions the same species); exactly one such line must exist.
+    '''
+    file3i = eqFileLoc + name + ".3i"
+    with open(file3i) as f:
+        lines = f.readlines()
+    hits = [i for i, l in enumerate(lines)
+            if l.startswith("|" + species + " ") and "|Molality" in l]
+    if len(hits) != 1:
+        raise InputFileError(f"expected one concentration line for {species} in {file3i}, found {len(hits)}")
+    lines[hits[0]] = "|" + species.ljust(48, " ") + "| " + "{:.5e}".format(molality) + "|Molality        |\n"
+    with open(file3i, "w") as f:
+        f.writelines(lines)
+
+
 def updateReactant(reactant, moles,name):
     '''
         Update reactant in EQ6i file
@@ -315,6 +333,10 @@ def _timeout(tool):
     return getattr(WOW, "external_timeouts", {}).get(tool, 600)
 
 
+class EQ6StartFailure(ExternalToolError):
+    '''EQ6 could not compute the equilibrium at zero reaction progress.'''
+
+
 def _db_for_pressure(P):
     '''
         Choose the EQ3/6 database by pressure (bars)
@@ -326,6 +348,62 @@ def _db_for_pressure(P):
     elif P < 2500:
         return '2kb.d1'
     return '5kb.d1'
+
+
+_DB_TLIMITS = {}
+
+
+def temperature_limits(P):
+    '''
+        (min, max) temperature in deg C of the EQ3/6 database used at pressure P (bars),
+        read from the header of the corresponding .d0 file
+    '''
+    db = _db_for_pressure(P)
+    if db not in _DB_TLIMITS:
+        lims = None
+        d0 = eq36_db_dir + db.replace(".d1", ".d0")
+        with open(d0, errors="replace") as f:
+            lines = [next(f) for _ in range(40)]
+        for i, l in enumerate(lines):
+            if "Temperature limits" in l:
+                lims = tuple(float(x) for x in lines[i + 1].split()[:2])
+                break
+        if lims is None:
+            raise InputFileError(f"no temperature limits found in {d0}")
+        _DB_TLIMITS[db] = lims
+    return _DB_TLIMITS[db]
+
+
+def extractElements(name):
+    '''
+        Final state of an EQ6 run: ({element: molality} of the aqueous solution, final
+        mass of solvent water per kg at the start of the run)
+    '''
+    with open(eqFileLoc + name + ".6o", errors="replace") as f:
+        lines = f.read().split("\n")
+    start = None
+    for i, l in enumerate(lines):
+        if "Elemental Composition of the Aqueous Solution" in l:
+            start = i
+    if start is None:
+        raise ExternalToolError(f"no elemental composition in EQ6 output {eqFileLoc + name}.6o")
+    molal = {}
+    for l in lines[start + 1:start + 60]:
+        parts = l.split()
+        if len(parts) == 3 and parts[0][0].isupper() and parts[0].isalpha():
+            try:
+                molal[parts[0]] = float(parts[2])
+            except ValueError:
+                pass
+        elif molal and not l.strip():
+            break
+    solvent = 1.0
+    import re as _re
+    for l in lines:
+        m = _re.search(r"mass of solvent water (?:de|in)creased from\s+([-\d.Ee+]+) to\s+([-\d.Ee+]+) kg", l)
+        if m:
+            solvent = float(m.group(2)) / float(m.group(1))
+    return molal, solvent
 
 
 def _clear_outputs(eqfile, keep=()):
@@ -358,6 +436,9 @@ def _run_tool(exe, db, infile, timeout, label, cell):
             f"Command: {' '.join(cmd)}") from e
     except OSError as e:
         raise ExternalToolError(f"could not start {label} ({exe}): {e}") from e
+    if label == "EQ6" and "failed at the initial value" in r.stdout:
+        # convergence failure at the starting point: a soft failure (no result this step)
+        raise EQ6StartFailure(f"EQ6 could not start for {cell}")
     if r.returncode != 0 or "Normal exit" not in r.stdout:
         tail = "\n".join(r.stdout.strip().splitlines()[-15:])
         raise ExternalToolError(
@@ -464,7 +545,12 @@ def runModel(tempK,Ppascal,name,ind):
         return False
 
     copyPickup(eq6ifile,eq3pfile)
-    _run_tool(eq6_ex, eq36_db_dir+dbStr, eq6ifile, _timeout("eq6"), "EQ6", eqfile)
+    try:
+        _run_tool(eq6_ex, eq36_db_dir+dbStr, eq6ifile, _timeout("eq6"), "EQ6", eqfile)
+    except EQ6StartFailure:
+        warn("eq6_start_failed", "EQ6 could not start; this cell gets no aqueous results this step",
+             cell=eqfile, T_C=round(temp, 2), P_bar=round(P, 1))
+        return False
     moveFile(eqfile+".6o",modDir,eqFileLoc, required=True)
     for ext in (".6tx", ".6t", ".6p", ".6bb", ".6ba", ".6ib"):
         moveFile(eqfile+ext,modDir,eqFileLoc)

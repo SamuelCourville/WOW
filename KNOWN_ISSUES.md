@@ -20,6 +20,29 @@ not called), and the Demo case sets it to 0. The old 0.8 "dilution" of radioisot
 abundances stood in for organic matter displacing rock; it has been removed, and organic
 matter needs a proper implementation.
 
+### Water-rock leaching with EQ3/6 (experimental, off by default)
+`WOW.eq36_leaching` (run_case.py `--leaching`): when a rock cell's EQ3/6 runs, its pore water
+is equilibrated with a W:R share of its rock (`WOW.water_rock_ratio`; graphite treated as
+inert, `WOW.eq36_inert_phases`) and the dissolved amount of every element except H and O
+is moved between rock and water (mass-conserving). Open question: what the water
+equilibrates with each call. Reacting a fresh slice of rock every call makes soluble
+elements (Cl, N) accumulate with the number of calls; the current stateless version
+(water in equilibrium with a W:R share of rock plus dissolved inventory) is idempotent but
+pulls Perple_X-released volatiles (N, C, S) and brine Cl back into the rock. Separating
+organic matter from the rock should reduce the C/N/S part; a ledger of leached amounts
+carried with the water would be the principled fix.
+
+### High-temperature water-rock chemistry
+EQ3/6 is skipped above the temperature limit of the database selected by pressure (350 °C
+below 0.5 kbar, 600 °C below 1.5 kbar, 900 °C below 2.5 kbar, 1000 °C above), so there is no
+aqueous chemistry or leaching in hotter cells.
+
+### EQ3/6 trigger frequency
+EQ3/6 runs for a cell after a significant change since its last calculation
+(`WOW.eq36_trigger`: 5 K, 5% pressure, 2% in any element's mass fraction of water or rock).
+With well-mixed water the composition trigger fires for most wet cells almost every step
+(512 calls in 40 steps of the Demo case); thresholds need tuning.
+
 ### Ocean chemistry: ocean cells are an HCl solution and every EQ6 run fails
 The fluid Perple_X releases carries H, O, N (and a little C), but no cations; EQ3NR
 balances the ocean's Cl- with H+, so the starting solution is HCl. EQ6 then cannot

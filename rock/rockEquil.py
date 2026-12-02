@@ -78,7 +78,7 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
             diffComp[key]=Comp[key]
             sumComp += Comp[key]
     for key in AqComp:
-        if key in WOW.dissolved_only_elements:  # stays in the pore water
+        if WOW.is_dissolved_only(key):  # stays in the pore water
             continue
         diffComp[key] = diffComp.get(key, 0) + AqComp[key]
         sumComp += AqComp[key]
@@ -114,7 +114,7 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
         for key in Comp:
             newCompDict[key]=Comp[key]
         for key in AqComp:
-            if key in WOW.dissolved_only_elements:
+            if WOW.is_dissolved_only(key):
                 continue
             newCompDict[key] = newCompDict.get(key, 0) + AqComp[key]
     else:
