@@ -318,6 +318,40 @@ def main():
     fig.savefig(os.path.join(args.out, "chlorine_mass_balance.png"), dpi=130); plt.close(fig)
     summary["max_element_drift"] = {r["label"]: float(max_drift(r).max()) for r in runs}
 
+    # 8. Water composition through time and radius (Cl and N mass fractions of each cell's water)
+    tracers = [("Cl", "Cl in water (mass fraction)"), ("N", "N in water (mass fraction)")]
+    fig, axs = plt.subplots(len(tracers), n, figsize=(5.2 * n, 3.8 * len(tracers)), sharex=True,
+                            sharey=True, constrained_layout=True, squeeze=False)
+    from matplotlib.colors import LogNorm
+    for row, (el, title) in enumerate(tracers):
+        grids = []
+        for r in runs:
+            g = np.full(r["s"]["Temp"].shape, np.nan)
+            for j, row_c in enumerate(r["d"]["AqComp"]):
+                for i, c in enumerate(row_c):
+                    tot = sum(c.values())
+                    if tot > 0 and c.get(el, 0) > 0:
+                        g[j, i] = c[el] / tot
+            grids.append(g)
+        finite = np.concatenate([g[np.isfinite(g)] for g in grids]) if grids else np.array([])
+        if finite.size == 0:
+            continue
+        lo, hi = np.percentile(finite, 1), finite.max()
+        for col, (r, g) in enumerate(zip(runs, grids)):
+            ax = axs[row, col]
+            T, _ = np.meshgrid(r["t"], np.arange(g.shape[1]), indexing="ij")
+            pm = ax.pcolormesh(T, r["s"]["Top"] / 1e3, g, cmap="viridis", shading="nearest",
+                               norm=LogNorm(vmin=max(lo, hi * 1e-4), vmax=hi))
+            ax.set_xscale("log"); ax.set_xlim(tmin, tmax)
+            if row == 0:
+                ax.set_title(r["label"])
+            if row == len(tracers) - 1:
+                ax.set_xlabel("Time (Myr)")
+            if col == 0:
+                ax.set_ylabel("Radius (km)")
+        fig.colorbar(pm, ax=axs[row, :], label=title, shrink=0.9)
+    fig.savefig(os.path.join(args.out, "water_composition.png"), dpi=120); plt.close(fig)
+
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     print(json.dumps(summary, indent=2))

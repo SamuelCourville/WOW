@@ -13,6 +13,13 @@ None open (see "Fixed").
 
 ## Model behaviour to review
 
+### Radioisotope inventories are not exactly conserved
+Radioisotopes other than 40K (26Al, 235U, 238U, 232Th) are stored per cell as mass
+fractions (`RIComp`) and rescaled by `matTrans.squishRocks` when rock moves between
+cells. Their totals drift from pure radioactive decay: +0.5% (U, Th) by 4 Gyr in the Demo
+case, +1.3% when K is tracked. 40K is exact because it is derived from element K every
+step. The same could be done by tying 26Al to Al and tracking U and Th as elements.
+
 ### Ocean chemistry: ocean cells are an HCl solution and every EQ6 run fails
 The fluid Perple_X releases carries H, O, N (and a little C), but no cations; EQ3NR
 balances the ocean's Cl- with H+, so the starting solution is HCl. EQ6 then cannot
@@ -83,6 +90,14 @@ Cp. The clamp also ignores the freezing-point depression computed elsewhere.
   5,594 J/kg/K at 600 °C, above the whole-system value even for nearly dry rock), so WOW
   computes the solid heat capacity from the solid phases' Cp(J/K) and N(g) instead.
 
+### Pore water / ocean exchange
+`WOW.pore_mixing_timescale_yr` (tau) sets how fast pore water exchanges with the ocean;
+the default 0 mixes all water in the body to one composition every step. It should
+eventually depend on porosity and permeability. Water that moves keeps its composition
+and moves as plug flow (deeper water stays deeper); the ocean is always well mixed
+internally. With no mixing, deep pores fill with Cl-poor dehydration water while the
+initial brine is pushed up into the ocean.
+
 ### Other simplifications
 - Undifferentiated cells melt at exactly 273.15 K (`callIceEquil`, `WOW.py:1610`).
 - Differentiation is instantaneous (no flow-rate limit).
@@ -120,6 +135,22 @@ mass balance is now checked every step (`WOW.mass_balance_rtol`) and recorded by
 `run_case.py`; all elements, Cl included, are conserved to ~1e-15 over a full run.
 Until leaching is added, rock Cl stays in the rock. With the defaults the initial ice is
 ~7 wt% Cl (10% of the body's Cl in 0.1% of its mass).
+
+### Potassium is tracked as an element; 40K follows K
+d5d9748, 1f4a8c3. K (default 544 ppm of the body, CI chondrites, Lodders 2003, all in
+the rock; `run_case.py --k-total`) is an element in the rock, water and ice inventories
+and an active Perple_X component (sylvite at low T, phlogopite at high T). Each cell's
+40K is set every step from its K times the 40K/K ratio at that time
+(`WOW.k40_k_ratio_today`), so radiogenic heat follows K, including into water. K's
+element total is kept constant (40K decay to Ar/Ca, ~0.1% of K over 4.5 Gyr, is not
+subtracted). K-jadeite (`kjdh`) is excluded from Perple_X: with K present it made
+Cpx(HGP) fail on about half of all calls (MEEMUM error ver993); it is stable only at
+multi-GPa pressures.
+
+### Water keeps its composition when it moves
+1f4a8c3. Previously every step mixed all water in the body to one composition (still
+the default, `pore_mixing_timescale_yr = 0`, bit-identical). See "Pore water / ocean
+exchange" above.
 
 ### Earlier fixes
 See the git history on branch `baseline-setup` (9793052): rock pore-water freezing

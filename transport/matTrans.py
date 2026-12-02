@@ -283,14 +283,14 @@ class matTrans:
             for j in range(i+1,nC):
                 if rockM[j]>=missM:
                     for k in rockCopy[j]:
-                        rockCopy[i][k]+=missM*rockWeights[j][k]
+                        rockCopy[i][k]=rockCopy[i].get(k,0)+missM*rockWeights[j][k]
                         rockCopy[j][k]-=missM*rockWeights[j][k]
                         rockM[j]-=missM*rockWeights[j][k]
 
                     break
                 if rockM[j]<missM:
                     for k in rockCopy[j]:
-                        rockCopy[i][k]+=rockCopy[j][k]
+                        rockCopy[i][k]=rockCopy[i].get(k,0)+rockCopy[j][k]
                         rockCopy[j][k]=0
                     missM=missM-rockM[j]
                     rockM[j]=0
