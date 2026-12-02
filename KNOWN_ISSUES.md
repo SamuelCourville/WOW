@@ -85,7 +85,7 @@ Cp. The clamp also ignores the freezing-point depression computed elsewhere.
 ## Fixed
 
 ### Heat capacity, conductivity and density of rock cells with pore water
-Fixed in the commit after bc3c8e2. `tables/lookupProps.py` weighted the rock by
+Fixed in 1da0e0c (reference regenerated in the following commit). `tables/lookupProps.py` weighted the rock by
 Perple_X's `Bulk_rs` wt%/100 (always 1.0) and added pore water and ice on top, so the
 weights summed to more than 1 (up to 1.7); the rock's heat capacity was Perple_X's
 whole-system value, which includes the fluid phase that `extractPoreFluid` had already

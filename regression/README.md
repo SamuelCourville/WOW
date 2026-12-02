@@ -1,8 +1,9 @@
 # Regression baseline
 
-`reference/demo50_200/` is the behavior of the current code with native MEEMUM 6.9.0
-(regenerated Nov 2026 after review of full-history comparisons; the pre-refactoring
-reference is in git history at commit 19fff44):
+`reference/demo50_200/` is the behavior of the current code: native MEEMUM 6.9.0 and the
+corrected rock heat capacity, conductivity and density (commit 1da0e0c; regenerated Dec
+2026 after review of full-history comparisons). Earlier references are in git history:
+pre-refactoring at 19fff44, native MEEMUM before the property fix at bc3c8e2. It is:
 the Demo.ipynb configuration (CI-like Ceres, nr=50, PressStep=10, TempStep=15 K,
 start 4.5 Myr) run for 200 time steps (to ~191 Myr). Any change that is not meant
 to alter results must reproduce it exactly; changes that do alter results should
