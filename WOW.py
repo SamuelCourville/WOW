@@ -21,6 +21,15 @@ perplex_files = {
     "options": _perplex_data + "perplex_option_687_20191118_v15.dat",
 }
 
+# Elements that stay dissolved in pore water when Perple_X re-equilibrates a rock cell
+# (Perple_X's molecular fluid cannot carry them; they would otherwise be precipitated
+# into the rock, e.g. Cl as halite).
+dissolved_only_elements = {"Cl"}
+
+# Element mass balance is checked every time step: a warning is recorded if any
+# element's total mass drifts from its initial value by more than this fraction.
+mass_balance_rtol = 1e-9
+
 # Seconds before an external program is considered hung and stopped
 external_timeouts = {"perplex": 600, "eq3": 120, "eq6": 600}
 
@@ -266,14 +275,18 @@ class gridCell:
                 self.onlyonce=True
                 tempRC,tempRPD,tempRP,E,NOT,vols,success=rockEquil(self.RockComp, self.AqComp, self.Press, self.Temp, self.MaxOrgTemp)
                 if success:
+                    # Perple_X equilibrated the rock plus the pore water (except elements
+                    # that stay dissolved); tempRC holds mass fractions of that total.
+                    kept = {e: m for e, m in self.AqComp.items() if e in dissolved_only_elements}
+                    merged = self.getRockMass() + self.getWaterMass() - sum(kept.values())
                     self.MaxOrgTemp=NOT
                     self.RockComp=tempRC
-                    self.AqComp = {}
+                    self.AqComp = kept
                     self.RockPhaseDat=tempRPD
                     self.RockPhases=tempRP
                     self.OrgComp=vols
-                    for key in self.RockComp:    
-                        self.RockComp[key] *= self.Mass #self.Mass-(self.getIceMass()+self.getWaterMass())
+                    for key in self.RockComp:
+                        self.RockComp[key] *= merged
                     if not self.lastEnthalpy==0:
                         self.latentHeat+=(E-self.lastEnthalpy)*self.Mass
                         if self.latentHeat<0:
@@ -580,15 +593,8 @@ class Planet:
             print("Step "+str(k)+" out of "+str(self.nt))
         #self.check_mass_balance(k,"function start")
 
-        # Chlorine tracker. Eventually remove by adding to Perplex
-        init_Cl = 0.0141/100
-        Cl_mass = init_Cl*self.Mass
-        if self.get_aq_mass(k)>0:
-            Mf_Cl = Cl_mass/self.get_aq_mass(k)
-        else:
-            Mf_Cl = 0
-        M_Cl=Mf_Cl/35.45*1000
-        #print(M_Cl)
+        # Chlorine is tracked as an element; EQ3/6 takes each cell's Cl- from its own water
+        M_Cl = None
 
         iceImp={} # what is this for?
         aq_jobs=[] # EQ3/6 calculations queued during the cell loop, run in parallel after it
@@ -739,7 +745,7 @@ class Planet:
                 self.grid[k+1,i] = gridCell()
             self.grid[k+1,i].copy_cell(self.grid[k,i],self.times[k+1])
 
-        #self.check_mass_balance(k+1, "after copy cells")
+        self.check_mass_balance(k+1, "after time step %d" % k)
 
 
     def run_aq_jobs(self, jobs):
@@ -881,10 +887,15 @@ class Planet:
         for key in last_cell.AqComp:
             sumA += last_cell.AqComp[key]
 
+        # The pore water joins the rock (as at a Perple_X step), except elements that stay dissolved
+        kept = {}
         for key in self.grid[k, i].AqComp:
+            if key in dissolved_only_elements:
+                kept[key] = self.grid[k, i].AqComp[key]
+                continue
             self.grid[k, i].RockComp[key] = self.grid[k, i].RockComp.get(key, 0) + self.grid[k, i].AqComp[key]
 
-        self.grid[k, i].AqComp = {}
+        self.grid[k, i].AqComp = kept
 
         #self.check_mass_balance(k, "after copy rock index: " + str(i))
 
@@ -931,10 +942,13 @@ class Planet:
         """
         current_els=self.get_mass_balance(t_step)
         for i in current_els:
-            if abs(current_els[i]-self.mass_balance_check[i])>1e20: #reset 1e10
-                raise MassBalanceError(
-                    f"{message}: mass of {i} is {current_els[i]:.6g} kg, started at "
-                    f"{self.mass_balance_check[i]:.6g} kg (step {t_step})")
+            start = self.mass_balance_check.get(i, 0.0)
+            scale = max(abs(start), 1e-12 * self.Mass)  # elements starting at zero
+            drift = abs(current_els[i] - start) / scale
+            if drift > mass_balance_rtol:
+                diagnostics.warn("mass_balance:" + i,
+                                 f"{message}: total {i} is {current_els[i]:.9g} kg, started at "
+                                 f"{start:.9g} kg (relative drift {drift:.2e})")
 
 
     def add_el_to_dict(self,d,el,val):
@@ -1332,7 +1346,8 @@ class Planet:
                     "Mag": "Carbonates",
                     "Gt": "Al Oxides",
                     "iron": "Iron",
-                    "mt": "Magnetite"}
+                    "mt": "Magnetite",
+                    "hlt": "Chlorides", "syv": "Chlorides", "sdl": "Chlorides"}
 
         col_dict = {"IOM": "#964B00",
                     "IOM pyrolysates": "#5C4033",
@@ -1486,7 +1501,8 @@ class Planet:
                   "cor":"cor: corundum",
                   "Mag":"cb: carbonates",
                   "Gt":"Gt: garnet",
-                  "iron":"Iron"}
+                  "iron":"Iron",
+                  "hlt":"hlt: halite", "syv":"syv: sylvite", "sdl":"sdl: sodalite"}
 
 
         for j in range(self.nt):
@@ -1580,6 +1596,26 @@ class Planet:
 
 
 ######### User helper functions
+
+
+def add_element(comp, element, mass_fraction):
+    """
+        Add an element to a composition dictionary (values are mass fractions of the
+        body, as passed to Planet.initialize_comp) without changing the total: the other
+        entries are scaled down so the dictionary keeps the same sum.
+            comp - dictionary {element: mass fraction}
+            element - element to add (e.g. "Cl")
+            mass_fraction - mass fraction of the body to assign to that element
+    """
+    total = sum(comp.values())
+    if mass_fraction > total:
+        raise ValueError(f"cannot put {mass_fraction} of the body's mass as {element} "
+                         f"into a component holding only {total}")
+    scale = (total - mass_fraction) / total
+    for k in comp:
+        comp[k] *= scale
+    comp[element] = comp.get(element, 0.0) + mass_fraction
+    return comp
 
 
 def calcOriginAbundance(abund,el):

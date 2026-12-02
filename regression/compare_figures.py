@@ -40,11 +40,11 @@ GROUPS = {"Opx": "Anhydrous silicates", "Cpx": "Anhydrous silicates", "acm": "An
           "any": "Sulfates", "gph": "Graphite", "q": "Quartz",
           "hem": "Fe oxides/hydroxides", "gth": "Fe oxides/hydroxides", "mt": "Fe oxides/hydroxides",
           "Sp": "Spinel", "cor": "Al oxides", "Gt": "Al oxides", "iron": "Iron",
-          "F": "Fluid"}
+          "F": "Fluid", "hlt": "Chlorides", "syv": "Chlorides", "sdl": "Chlorides"}
 GROUP_COLORS = {"Hydrous silicates": "#2e6b4f", "Anhydrous silicates": "#9ab973", "Carbonates": "#8c8c8c",
                 "Sulfides": "#d9b54a", "Sulfates": "#9fb7d8", "Graphite": "#222222", "Quartz": "#e8e8e8",
                 "Fe oxides/hydroxides": "#a8542a", "Spinel": "#6a4c93", "Al oxides": "#9a2a2a",
-                "Iron": "#5f6b73", "Fluid": "#57a0d3", "Other": "#c7c7c7"}
+                "Iron": "#5f6b73", "Fluid": "#57a0d3", "Chlorides": "#e377c2", "Other": "#c7c7c7"}
 
 
 def load(path):
@@ -259,6 +259,64 @@ def main():
     ax.set_xscale("log"); ax.set_xlim(tmin, tmax); ax.set_xlabel("Time (Myr)")
     ax.set_ylabel(f"pH (cell {args.ph_cell})"); ax.legend(frameon=False)
     fig.savefig(os.path.join(args.out, "ph.png"), dpi=130); plt.close(fig)
+
+    # 7. Chlorine reservoirs, ocean chloride, and element mass balance
+    def reservoir_totals(r, el):
+        d = r["d"]
+        return {res: np.array([sum(c.get(el, 0.0) for c in d[res][j]) for j in range(len(r["t"]))])
+                for res in ("RockComp", "AqComp", "IceComp")}
+
+    def max_drift(r):
+        d = r["d"]
+        els = sorted({e for res in ("RockComp", "AqComp", "IceComp") for row in d[res] for c in row for e in c})
+        worst = np.zeros(len(r["t"]))
+        for e in els:
+            tot = sum(reservoir_totals(r, e).values())
+            if tot[0] > 0:
+                worst = np.maximum(worst, np.abs(tot - tot[0]) / tot[0])
+        return worst
+
+    def ocean_chloride(r):
+        d, s = r["d"], r["s"]
+        out = np.full(len(r["t"]), np.nan)
+        for j in range(len(r["t"])):
+            cl = water = 0.0
+            for i in range(s["Celltype"].shape[1]):
+                if s["Celltype"][j, i] == 2:
+                    c = d["AqComp"][j][i]
+                    cl += c.get("Cl", 0.0)
+                    water += sum(c.values()) - c.get("Cl", 0.0)
+            if water > 0:
+                out[j] = cl / 0.035453 / water
+        return out
+
+    has_cl = [any(c.get("Cl", 0) for row in r["d"]["RockComp"][:1] + r["d"]["IceComp"][:1] for c in row) for r in runs]
+    fig, axs = plt.subplots(1, 3, figsize=(16, 4.4), constrained_layout=True)
+    names = {"RockComp": "rock", "AqComp": "water", "IceComp": "ice"}
+    colors = {"RockComp": "#b08850", "AqComp": "#2f6db5", "IceComp": "#7cc7d9"}
+    for k, (r, hc) in enumerate(zip(runs, has_cl)):
+        if not hc:
+            continue
+        tot = reservoir_totals(r, "Cl")
+        grand = sum(tot.values())
+        for res, x in tot.items():
+            axs[0].plot(r["t"], 100 * x / grand, styles[k % 4], color=colors[res], lw=1.6,
+                        label=f"{names[res]} ({r['label'].split(':')[0]})")
+    axs[0].set_title("Chlorine by reservoir (% of total)"); axs[0].legend(frameon=False, fontsize=9)
+    for k, r in enumerate(runs):
+        ocl = ocean_chloride(r)
+        ok = ~np.isnan(ocl)
+        if has_cl[k]:
+            axs[1].plot(r["t"][ok], ocl[ok], styles[k % 4], lw=1.6, label=r["label"])
+    axs[1].set_yscale("log"); axs[1].set_title("Ocean chloride (mol per kg water)"); axs[1].legend(frameon=False, fontsize=9)
+    for k, r in enumerate(runs):
+        axs[2].plot(r["t"], np.maximum(max_drift(r), 1e-17), styles[k % 4], lw=1.4, label=r["label"])
+    axs[2].set_yscale("log"); axs[2].set_ylim(1e-17, 1e-6)
+    axs[2].set_title("Worst element mass drift (relative)"); axs[2].legend(frameon=False, fontsize=9)
+    for ax in axs:
+        ax.set_xscale("log"); ax.set_xlim(tmin, tmax); ax.set_xlabel("Time (Myr)")
+    fig.savefig(os.path.join(args.out, "chlorine_mass_balance.png"), dpi=130); plt.close(fig)
+    summary["max_element_drift"] = {r["label"]: float(max_drift(r).max()) for r in runs}
 
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)

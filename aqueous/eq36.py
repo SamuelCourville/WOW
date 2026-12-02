@@ -663,8 +663,9 @@ def updateSpecialReactant(values,ni):
     '''
     name = eqFileLoc+ni+".6i"
     elementList=["H","C","S","N","Mg","Si","Fe","Ca","Na","Al","K","O"]
-    # H2O is the solvent and is intentionally not part of the reactant
-    unknown = sorted(set(values) - set(elementList) - {"H2O"})
+    # H2O is the solvent and Cl enters EQ3NR as the Cl- basis species, so neither is
+    # part of the reactant
+    unknown = sorted(set(values) - set(elementList) - {"H2O", "Cl"})
     if unknown:
         raise InputFileError(
             f"EQ6 special reactant for {ni} would silently drop {unknown}: only "

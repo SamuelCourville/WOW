@@ -14,11 +14,16 @@ None open (see "Fixed").
 ## Model behaviour to review
 
 ### Ocean chemistry: ocean cells are an HCl solution and every EQ6 run fails
-The fluid Perple_X releases carries H, O, N (and a little C), but no cations, while
-`timeStep` (`WOW.py:581`) adds a fixed Cl concentration (0.0141 wt% of the body, all
-assumed dissolved). Ocean cells come out at pH ≈ 1.7–1.9, and EQ6 stops with "critical
-redox instability" on every ocean call (330–340 per full run); the stored ocean
-chemistry is from the last completed EQ6 step. Related: pH2 is fixed at 0 for EQ3
+The fluid Perple_X releases carries H, O, N (and a little C), but no cations; EQ3NR
+balances the ocean's Cl- with H+, so the starting solution is HCl. EQ6 then cannot
+dissolve the ocean's N-rich, reduced load at the ocean's temperature: it stops at its
+first step with "critical redox instability" on every ocean call (330–350 per full run),
+and the stored chemistry is that HCl starting solution (pH ≈ 2). Tested on one ocean
+cell: the same input completes above ~6 °C (giving N2 0.43 m, NH3 0.37 m, pH ≈ 11)
+and fails at or below 5 °C; without N it completes at any temperature; suppressing
+N2(aq) lets it complete but turns the excess N into nitrite (0.43 m NO2-), which is not
+physical. WOW holds ocean cells at ≤ 273.15 K, so every ocean call fails. Rock-water
+EQ3/6 results (leached Na+, etc.) are only stored and never moved into the water. Related: pH2 is fixed at 0 for EQ3
 (`aqStep.py:327`), water:rock ratio is fixed at 1 (`WOW.py:245`), and ocean EQ3/6 is
 skipped below 263 K (`aqStep.py:42`).
 
@@ -34,7 +39,11 @@ cell mass, goes into a latent-heat buffer that must be paid off before the tempe
 rises. Perple_X enthalpy includes sensible heat, so warming may be counted twice (once
 through Cp, once in the buffer). This produces the temperature plateaus in the interior
 (e.g. 325 K at 45–80 Myr in the Demo case), and the timing of the plateaus is where
-most run-to-run sensitivity comes from (next item).
+most run-to-run sensitivity comes from (next item). Example: adding Cl (0.06 wt% of the
+rock, as halite) tips the centre's first assemblage at 308 K from spinel to goethite;
+the goethite → spinel change at the next equilibration then puts a 102 kJ/kg jump
+(instead of 34) into the buffer, and the 325 K plateau lasts until 116 Myr instead of
+62 Myr (centre up to 40 K cooler in between).
 
 ### Results are sensitive to Perple_X's numerical noise
 MEEMUM's answer changes at the ~1e-4 level when the last digits of T or P change (its
@@ -97,6 +106,20 @@ cell, the rock's properties come from its solid phases only, and Cp > 5,000 J/kg
 only a warning. Effect on the Demo case: interior up to ~20 K warmer between 60 Myr and
 2 Gyr (mean +6 K), peak central temperature 736 K instead of 729 K, early core heat
 capacity ~1,000 instead of ~2,000–2,500 J/kg/K.
+
+### Chlorine is tracked as an element
+Fixed in the commit after 6765835. Cl was a global constant (0.0141 wt% of the body,
+always fully dissolved). It is now an element in the rock, water and ice inventories:
+initial amount and rock/ice split are parameters (`run_case.py --cl-total`, default 698
+ppm of the body, CI chondrites, Lodders 2003; `--cl-rock-fraction`, default 0.9; helper
+`WOW.add_element`). Rock Cl is an active Perple_X component (Cl2 → Cl transformation in
+`rock/perplex_build_template.dat`; it forms halite). Cl dissolved in pore water stays
+dissolved when Perple_X re-equilibrates or a cell copies its rock composition
+(`WOW.dissolved_only_elements`). EQ3NR takes each cell's Cl- from its own water. Element
+mass balance is now checked every step (`WOW.mass_balance_rtol`) and recorded by
+`run_case.py`; all elements, Cl included, are conserved to ~1e-15 over a full run.
+Until leaching is added, rock Cl stays in the rock. With the defaults the initial ice is
+~7 wt% Cl (10% of the body's Cl in 0.1% of its mass).
 
 ### Earlier fixes
 See the git history on branch `baseline-setup` (9793052): rock pore-water freezing

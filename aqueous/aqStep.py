@@ -285,13 +285,24 @@ def extractpH2(dic):
     	return -np.log10(dic['H2(aq)'])
     return 0
 
-def runEq36(Temperature,Pressure,water,name,ind,M_Cl):
+def chloride_molality(water):
     '''
-        Run EQ36 files
+        Cl- molality (mol per kg H2O) of a water composition that has an "H2O" entry
+        (see aqStep.refactor_water)
+    '''
+    h2o = water.get("H2O", 0.0)
+    if h2o <= 0:
+        return 0.0
+    return water.get("Cl", 0.0) / 0.035453 / h2o
+
+
+def runEq36(Temperature,Pressure,water,name,ind,M_Cl=None):
+    '''
+        Run EQ36 files (M_Cl is ignored: Cl- comes from the water composition)
     '''
     ni=name+str(ind)
     mH2  = 0.0000000000 #10**-pH2
-    mCl  = M_Cl
+    mCl  = chloride_molality(water)
     ST=Temperature
     
     w=convert_WttoMol(water)
@@ -319,15 +330,15 @@ def runEq36(Temperature,Pressure,water,name,ind,M_Cl):
     return pH, pH2, endMin, endAq, endActs, endFugs, heat
 
 
-def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl):
+def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
     '''
-        Run EQ36 files with rock
+        Run EQ36 files with rock (M_Cl is ignored: Cl- comes from the pore water)
     '''
     ni = name + str(ind)
     mH2 = 0.0000000000
-    mCl = M_Cl
 
     refacted_w=aqStep.refactor_water(water)
+    mCl = chloride_molality(refacted_w)
     Wmass=refacted_w["H2O"]
     Rmass = Wmass / WR
 
@@ -378,7 +389,7 @@ def convert_WttoMol(w):
         Convert wt. % to molality
     '''
     #Masses={"H":1,"C":12,"S":32,"N":28,"Mg":24.3,"Si":28.1,"Fe":55.8,"Ca":48.1,"Na":23,"Al":27,"K":39.1,"O":16,"H2O":18}
-    Masses={"H":1,"C":12.01,"Mg":24.31,"Si":28.09,"Fe":55.85,"Ca":40.08,"Na":22.99,"Al":26.98,"K":39.10,"O":16,"S":32.07,"N":14.01, "H2O":18}    
+    Masses={"H":1,"C":12.01,"Mg":24.31,"Si":28.09,"Fe":55.85,"Ca":40.08,"Na":22.99,"Al":26.98,"K":39.10,"O":16,"S":32.07,"N":14.01,"Cl":35.45, "H2O":18}
     newW={}
     sumM=0
     for i in w:

@@ -14,7 +14,7 @@ parse_meem
     0 unused place holder, post 06
     0 unused place holder, post 06
     0 unused place holder, post 06
-    4 number component transformations
+    5 number component transformations
     20 number of components in the data base
 O     13 component transformation
 0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.50   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00
@@ -24,6 +24,8 @@ S     18 component transformation
 0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.50   0.00   0.00   0.00
 N     20 component transformation
 0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.50   0.00
+Cl    12 component transformation
+0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.50   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00
 1 component amounts, 0 - molar, 1 weight
     0 unused place holder, post 06
     0 unused place holder, post 06

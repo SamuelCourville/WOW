@@ -68,7 +68,8 @@ _wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 # ----------------------------------------------------------------------------
 # Model setup (mirrors Demo.ipynb)
 # ----------------------------------------------------------------------------
-def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_temp=0.0):
+def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_temp=0.0,
+               cl_total=698e-6, cl_rock_fraction=0.9):
     Radius = 480000
     planet = WOW.Planet(nr, start_myr * 1e6 * YR, end_myr * 1e6 * YR, Radius,
                         maxnt, temp_step, press_step)
@@ -84,6 +85,12 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
     for k in init_IceComp:
         init_IceComp[k] *= ICE_frac / 100
     init_RockComp["IOM"] = 0
+
+    # Chlorine: cl_total is the mass fraction of the body (default: CI chondrites,
+    # 698 ppm, Lodders 2003); cl_rock_fraction of it starts in the rock, the rest in the ice
+    if cl_total > 0:
+        WOW.add_element(init_RockComp, "Cl", cl_total * cl_rock_fraction)
+        WOW.add_element(init_IceComp, "Cl", cl_total * (1 - cl_rock_fraction))
 
     dilution = 0.20
     Al_tot = (1 - dilution) * 8370e-6
@@ -142,6 +149,18 @@ def save(planet, nrows, out, meta):
                 except (TypeError, ValueError):
                     pass
         arrs[att] = a
+    # total mass of each element (rock + water + ice, all cells) at every step
+    els = sorted({e for j in range(nrows) for i in range(planet.nr)
+                  for res in (planet.grid[j, i].RockComp, planet.grid[j, i].AqComp, planet.grid[j, i].IceComp)
+                  for e in res})
+    for e in els:
+        arrs["element_" + e] = np.array([sum(res.get(e, 0.0) for i in range(planet.nr)
+                                             for res in (planet.grid[j, i].RockComp, planet.grid[j, i].AqComp,
+                                                         planet.grid[j, i].IceComp))
+                                         for j in range(nrows)])
+    meta["mass_balance_max_drift"] = {
+        e: float(np.max(np.abs(arrs["element_" + e] - arrs["element_" + e][0]))
+                 / max(abs(arrs["element_" + e][0]), 1e-300)) for e in els}
     np.savez_compressed(os.path.join(out, "scalars.npz"), **arrs)
 
     dicts = {att: [[_plain(getattr(planet.grid[j, i], att))
@@ -170,13 +189,18 @@ def main():
     p.add_argument("--steps", type=int, default=200, help="max time steps")
     p.add_argument("--start-myr", type=float, default=4.5)
     p.add_argument("--end-myr", type=float, default=4567)
+    p.add_argument("--cl-total", type=float, default=698e-6,
+                   help="chlorine mass fraction of the body (default: CI chondrites, Lodders 2003)")
+    p.add_argument("--cl-rock-fraction", type=float, default=0.9,
+                   help="fraction of the chlorine that starts in the rock (the rest is in the ice)")
     p.add_argument("--perturb-temp", type=float, default=0.0,
                    help="add this (K) to the initial temperature, e.g. 1e-9 to measure numerical noise")
     args = p.parse_args()
 
     diagnostics.reset()
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
-                        args.press_step, args.start_myr, args.end_myr, args.perturb_temp)
+                        args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
+                        args.cl_total, args.cl_rock_fraction)
 
     step_log = []
     status, err = "ok", None
