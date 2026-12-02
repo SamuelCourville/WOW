@@ -65,6 +65,50 @@ isotope_parents = {"K40": "K", "Al26": "Al", "U235": "U", "U238": "U", "Th232": 
 # of their normalisation), never dissolved; they move only when rock moves.
 rock_bound_elements = {"IOM", "U", "Th"}
 
+# Macromolecular organic matter. Its C, H, N, O and S are stored in the rock under their own
+# keys ("C_org", ...), which are rock-bound: inert, never seen by Perple_X or EQ3/6, moving
+# only with the rock, until organic chemistry (kinetic, not equilibrium) is implemented.
+# The mass-balance check tracks each key separately, so organic C and inorganic C are each
+# conserved. Default: 57% of the rock's C (CI: ~2 wt% organic C of ~3.5 wt% bulk C) with the
+# atomic composition of Orgueil insoluble organic matter, C100 H58.8 N3.3 O18.3 (Alexander
+# et al. 2007), S 4.5 per 100 C (midrange of 2-7, Alexander et al. 2010).
+ORGANIC_SUFFIX = "_org"
+organic_c_fraction = 0.57
+organic_formula = {"C": 100.0, "H": 58.8, "N": 3.3, "O": 18.3, "S": 4.5}
+# Temporary physical properties of organic matter (kerogen/coal-like), constant in P and T
+organic_properties = {"density": 1400.0, "heat_capacity": 1300.0, "conductivity": 0.3}
+_ORG_MOLAR_MASS = {"C": 12.011, "H": 1.008, "N": 14.007, "O": 15.999, "S": 32.06}
+for _e in organic_formula:
+    rock_bound_elements.add(_e + ORGANIC_SUFFIX)
+
+
+def is_organic(key):
+    return key.endswith(ORGANIC_SUFFIX)
+
+
+def element_of(key):
+    """Chemical element of a composition key ("C_org" -> "C")"""
+    return key[:-len(ORGANIC_SUFFIX)] if is_organic(key) else key
+
+
+def add_organics(rock, c_fraction=None, formula=None):
+    """
+        Move part of a rock composition into organic matter: c_fraction of the rock's C,
+        together with H, N, O and S in the proportions of `formula` (atoms per 100 C), is
+        taken from the inorganic entries and stored under "<element>_org". The total is
+        unchanged.
+    """
+    c_fraction = organic_c_fraction if c_fraction is None else c_fraction
+    formula = organic_formula if formula is None else formula
+    molC = rock.get("C", 0.0) * c_fraction / _ORG_MOLAR_MASS["C"]
+    for e, atoms in formula.items():
+        m = molC * atoms / formula["C"] * _ORG_MOLAR_MASS[e]
+        if m > rock.get(e, 0.0):
+            raise ValueError(f"not enough {e} in the rock for organic matter "
+                             f"({m:.4g} needed, {rock.get(e, 0.0):.4g} available)")
+        rock[e] -= m
+        rock[e + ORGANIC_SUFFIX] = rock.get(e + ORGANIC_SUFFIX, 0.0) + m
+
 def is_dissolved_only(element):
     """
         True if this element, when dissolved in pore water, stays in the water when Perple_X

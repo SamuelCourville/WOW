@@ -50,6 +50,15 @@ class LookupProps:
     # predicts has been moved to the pore water, so it must not be counted with the rock.
     # Before Perple_X has run (no phases), the rock uses the table entry "undiff".
     # ------------------------------------------------------------------
+    def organicFraction(rockComp):
+        """
+            Mass fraction of the rock that is organic matter
+        """
+        r = sum(rockComp.values())
+        if r <= 0:
+            return 0.0
+        return sum(v for k, v in rockComp.items() if WOW.is_organic(k)) / r
+
     def massFractions(IceComp, AqComp, rockComp):
         """
             Mass fractions (rock, water, ice) of a cell
@@ -135,7 +144,9 @@ class LookupProps:
             Specific heat capacity of the cell (J/kg/K): mass-weighted mean of rock, water, ice
         """
         fr, fw, fi = LookupProps.massFractions(IceComp, AqComp, rockComp)
-        cp = fr * LookupProps.rockHeatCap(cptab, crosstab, P, T, RockPhases, RockPhaseDat)
+        fo = fr * LookupProps.organicFraction(rockComp)
+        cp = (fr - fo) * LookupProps.rockHeatCap(cptab, crosstab, P, T, RockPhases, RockPhaseDat)
+        cp += fo * WOW.organic_properties["heat_capacity"]
         if fw > 0:  # assumes the pore fluid is pure water
             cp += fw * LookupProps.HeatCapFunc(LookupProps.getCpCoeffs("Liquid water", cptab), P, T)
         if fi > 0:  # "H2O" in Cp.csv is water ice
@@ -148,7 +159,9 @@ class LookupProps:
             water and ice (an upper bound; see KNOWN_ISSUES.md)
         """
         fr, fw, fi = LookupProps.massFractions(IceComp, AqComp, rockComp)
-        k = fr * LookupProps.rockThermalCond(ktab, crosstab, P, T, RockPhases, RockPhaseDat)
+        fo = fr * LookupProps.organicFraction(rockComp)
+        k = (fr - fo) * LookupProps.rockThermalCond(ktab, crosstab, P, T, RockPhases, RockPhaseDat)
+        k += fo * WOW.organic_properties["conductivity"]
         if fw > 0:  # assumes the pore fluid is pure water
             k += fw * LookupProps.TCondFunc(LookupProps.getTcondCoeffs("Liquid water", ktab), P, T)
         if fi > 0:
@@ -161,8 +174,11 @@ class LookupProps:
         """
         fr, fw, fi = LookupProps.massFractions(IceComp, AqComp, rockComp)
         vol = 0.0
-        if fr > 0:
-            vol += fr / LookupProps.getRockDens(rhotab, crosstab, P, T, RockPhases, RockPhaseDat)
+        fo = fr * LookupProps.organicFraction(rockComp)
+        if fr - fo > 0:
+            vol += (fr - fo) / LookupProps.getRockDens(rhotab, crosstab, P, T, RockPhases, RockPhaseDat)
+        if fo > 0:
+            vol += fo / WOW.organic_properties["density"]
         if fw > 0:  # assumes the pore fluid is pure water
             vol += fw / LookupProps.rhoFunc(LookupProps.getRhoCoeffs("Liquid water", rhotab), P, T)
         if fi > 0:  # "H2O" in rho.csv is water ice

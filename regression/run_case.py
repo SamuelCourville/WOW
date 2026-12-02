@@ -69,7 +69,7 @@ _wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 # Model setup (mirrors Demo.ipynb)
 # ----------------------------------------------------------------------------
 def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_temp=0.0,
-               cl_total=698e-6, cl_rock_fraction=0.9, k_total=544e-6):
+               cl_total=698e-6, cl_rock_fraction=0.9, k_total=544e-6, organic_c_fraction=0.57):
     Radius = 480000
     planet = WOW.Planet(nr, start_myr * 1e6 * YR, end_myr * 1e6 * YR, Radius,
                         maxnt, temp_step, press_step)
@@ -85,6 +85,9 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
     for k in init_IceComp:
         init_IceComp[k] *= ICE_frac / 100
     init_RockComp["IOM"] = 0
+    # Macromolecular organic matter (WOW.add_organics): inert, rock-bound C, H, N, O, S
+    if organic_c_fraction > 0:
+        WOW.add_organics(init_RockComp, organic_c_fraction)
 
     # Potassium: k_total is the mass fraction of the body, all in the rock (default: CI
     # chondrites, 544 ppm, Lodders 2003). 40K then follows K.
@@ -219,6 +222,8 @@ def main():
                    help="chlorine mass fraction of the body (default: CI chondrites, Lodders 2003)")
     p.add_argument("--cl-rock-fraction", type=float, default=0.9,
                    help="fraction of the chlorine that starts in the rock (the rest is in the ice)")
+    p.add_argument("--organic-c-fraction", type=float, default=0.57,
+                   help="fraction of the rock's C in inert organic matter (0 = none)")
     p.add_argument("--perturb-temp", type=float, default=0.0,
                    help="add this (K) to the initial temperature, e.g. 1e-9 to measure numerical noise")
     args = p.parse_args()
@@ -229,7 +234,8 @@ def main():
     WOW.eq36_leaching = args.leaching
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
-                        args.cl_total, args.cl_rock_fraction, args.k_total)
+                        args.cl_total, args.cl_rock_fraction, args.k_total,
+                        args.organic_c_fraction)
 
     step_log = []
     status, err = "ok", None

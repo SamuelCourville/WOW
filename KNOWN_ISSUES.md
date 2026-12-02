@@ -13,12 +13,21 @@ None open (see "Fixed").
 
 ## Model behaviour to review
 
-### Organic matter (IOM)
-Insoluble organic matter is carried in the rock as a passive `IOM` entry
-(`WOW.rock_bound_elements`) but never reacts (`organicBreakdown` in `rock/rockEquil.py` is
-not called), and the Demo case sets it to 0. The old 0.8 "dilution" of radioisotope
-abundances stood in for organic matter displacing rock; it has been removed, and organic
-matter needs a proper implementation.
+### Organic matter is inert
+Macromolecular organic matter is stored in the rock as rock-bound `C_org`, `H_org`,
+`N_org`, `O_org`, `S_org` (`WOW.add_organics`; default 57% of the rock's C with Orgueil IOM
+stoichiometry C100 H58.8 N3.3 O18.3 S4.5; run_case.py `--organic-c-fraction`). It never
+reacts: no pyrolysis, oxidation, or release of C, N, S, H to fluids (kinetic chemistry to
+be implemented; the old unused `organicBreakdown`/`IOM` code in `rock/rockEquil.py` is a
+starting point). Its physical properties are temporary constants
+(`WOW.organic_properties`: 1400 kg/m3, 1300 J/kg/K, 0.3 W/m/K).
+
+### Nitrogen inventory
+The Demo rock has 0.417 wt% N, about 1.9x the N of the CI composition used in the Ceres
+paper notebook (0.271 wt%) after scaling for its extra water; the origin of the extra N is
+unclear. Perple_X has no N-bearing solid, so all inorganic N goes to the fluid: 87-93% of
+the N is dissolved in water from ~26 Myr on. An NH4-bearing phyllosilicate or similar
+would be needed to keep N in the rock.
 
 ### Water-rock leaching with EQ3/6 (experimental, off by default)
 `WOW.eq36_leaching` (run_case.py `--leaching`): when a rock cell's EQ3/6 runs, its pore water
