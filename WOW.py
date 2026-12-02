@@ -312,9 +312,14 @@ class gridCell:
         self.pH2 = newpH2
         self.AqGas = newGas
         self.AqMin = newMin
+        # Trigger reference: T, P and water as they went into EQ3/6, rock as it came out.
+        # (Water after leaching would differ from the well-mixed water the cell gets back
+        # after the next transport step, and retrigger the cell every step.)
+        before = self.aq_state()
         if dissolved is not None and eq36_leaching:
             self.leach(dissolved)
-        self.aq_last = self.aq_state()
+        after = self.aq_state()
+        self.aq_last = (before[0], before[1], before[2], after[3])
 
     def leach(self, dissolved):
         """

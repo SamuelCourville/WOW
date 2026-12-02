@@ -443,6 +443,11 @@ def _run_tool(exe, db, infile, timeout, label, cell):
     if label == "EQ6" and "failed at the initial value" in r.stdout:
         # convergence failure at the starting point: a soft failure (no result this step)
         raise EQ6StartFailure(f"EQ6 could not start for {cell}")
+    if label == "EQ6" and "Programming error trap" in r.stdout:
+        # EQ6's internal phase-rule / basis failure (e.g. "Couldn't find a set of
+        # independent basis species reaction coefficients"): soft failure as well
+        raise EQ6StartFailure(f"EQ6 internal error for {cell}: " + " ".join(
+            l.strip() for l in r.stdout.split("Programming error trap")[1].splitlines()[:3]))
     if r.returncode != 0 or "Normal exit" not in r.stdout:
         tail = "\n".join(r.stdout.strip().splitlines()[-15:])
         raise ExternalToolError(
@@ -551,8 +556,9 @@ def runModel(tempK,Ppascal,name,ind):
     copyPickup(eq6ifile,eq3pfile)
     try:
         _run_tool(eq6_ex, eq36_db_dir+dbStr, eq6ifile, _timeout("eq6"), "EQ6", eqfile)
-    except EQ6StartFailure:
-        warn("eq6_start_failed", "EQ6 could not start; this cell gets no aqueous results this step",
+    except EQ6StartFailure as e:
+        kind = "eq6_internal_error" if "internal error" in str(e) else "eq6_start_failed"
+        warn(kind, f"{e}; this cell gets no aqueous results this step",
              cell=eqfile, T_C=round(temp, 2), P_bar=round(P, 1))
         return False
     moveFile(eqfile+".6o",modDir,eqFileLoc, required=True)
