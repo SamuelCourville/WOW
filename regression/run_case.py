@@ -196,6 +196,8 @@ def main():
     p.add_argument("--steps", type=int, default=200, help="max time steps")
     p.add_argument("--start-myr", type=float, default=4.5)
     p.add_argument("--end-myr", type=float, default=4567)
+    p.add_argument("--mixing-timescale", type=float, default=0.0,
+                   help="pore water / ocean exchange timescale in years (0 = well mixed)")
     p.add_argument("--k-total", type=float, default=544e-6,
                    help="potassium mass fraction of the body, all in the rock (default: CI chondrites, "
                         "Lodders 2003); 0 = not tracked, fixed 40K abundance as before")
@@ -208,6 +210,7 @@ def main():
     args = p.parse_args()
 
     diagnostics.reset()
+    WOW.pore_mixing_timescale_yr = args.mixing_timescale
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
                         args.cl_total, args.cl_rock_fraction, args.k_total)

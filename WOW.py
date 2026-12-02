@@ -26,6 +26,11 @@ perplex_files = {
 # into the rock, e.g. Cl as halite).
 dissolved_only_elements = {"Cl"}
 
+# Exchange between pore water and the ocean: each step, every cell's pore water swaps a
+# fraction 1 - exp(-dt / tau) of itself with the ocean (tau in years). 0 = all water in
+# the body is mixed to one composition every step (the original behaviour).
+pore_mixing_timescale_yr = 0.0
+
 # 40K/K mass ratio at present. When a composition contains K, each cell's 40K is this
 # ratio (back-decayed to the cell's time) times the cell's K, so 40K heat follows K.
 k40_k_ratio_today = 0.0119 / 100
@@ -862,7 +867,13 @@ class Planet:
 
         # differentiate all cells beneath the ocean. Does this always need to be done? Only should be done after an equilibrium change?
         if topB>bottomB: #and topB<IceBot:
-            aqCopy, rockCopy, phaseDatCopy, phasesCopy=matTrans.differentiate(self.grid[time_step,:],topB,bottomB)
+            tau = pore_mixing_timescale_yr * Decay.YR
+            if tau <= 0:
+                phi = 1.0
+            else:
+                dt = self.times[time_step] - self.times[time_step-1] if time_step > 0 else 0.0
+                phi = -np.expm1(-dt / tau)
+            aqCopy, rockCopy, phaseDatCopy, phasesCopy=matTrans.differentiate(self.grid[time_step,:],topB,bottomB,phi)
             for i in range(0,topB): 
                 self.grid[time_step,i].RockComp=rockCopy[i]
                 self.grid[time_step,i].RockPhaseDat=phaseDatCopy[i]

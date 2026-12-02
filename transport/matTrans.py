@@ -36,7 +36,7 @@ class matTrans:
             warn("water_mass_imbalance", f"fluid mass changed during differentiation: {mOld:.6g} -> {mNew:.6g} kg")
         return False
 
-    def differentiate(grid,tC,bC):
+    def differentiate(grid,tC,bC,phi=1.0):
         '''
             Moves fluid above rock. If Fluid is found in a cell beneath a rock cell, it moves that fluid upward.
             Unless that cell has porosity, in which case, this function only moves fluid if more than what would fit in
@@ -44,6 +44,9 @@ class matTrans:
                 grid - array of grid cells.
                 tC - top most cell to consider for differentiation (do I still need this?)
                 bC - bottom most cell to consider for differentiation (do I still need this?)
+                phi - fraction of each cell's pore water exchanged with the ocean this step
+                      (1 = all water in the body is mixed to one composition, as before;
+                      0 = water keeps its own composition as it moves)
         '''
         nC=tC-bC
 
@@ -55,7 +58,13 @@ class matTrans:
         matTrans.check_grid_mass_rock(grid, rockCopy)
 
         # Distribute water in remaining cells.
-        aqCopy= matTrans.distributeWater(grid,aqAll,rockCopy,nC)
+        if phi >= 1.0:
+            # well mixed: every cell gets the body's average water composition
+            aqCopy= matTrans.distributeWater(grid,aqAll,rockCopy,nC)
+        else:
+            # water keeps its composition as it moves, then exchanges a fraction phi
+            aqCopy = matTrans.distributeWaterParcels(grid, rockCopy, nC)
+            matTrans.mixWater(aqCopy, rockCopy, nC, phi)
         matTrans.check_grid_mass_water(grid, aqCopy)
         #orgCopy = matTrans.checkOrgs(grid,nC)  # Organics not worling right now
         return aqCopy,rockCopy,phaseDatCopy,phasesCopy
@@ -138,6 +147,88 @@ class matTrans:
                     aqCopy[i][k]=weights[k]*addM
                     aqAll[k]=aqAll[k]-weights[k]*addM
         return aqCopy
+
+    def distributeWaterParcels(grid, rockCopy, nC):
+        '''
+            Like distributeWater, but water keeps its composition: the water of all cells,
+            taken bottom to top, fills the space left above the rocks in the same order
+            (plug flow: deeper water stays deeper, and water expelled from below pushes the
+            water above it upward).
+                rockCopy - rock composition of each cell after compaction
+                nC - number of cells
+        '''
+        nR = len(grid)
+        aqCopy = [dict() for _ in range(nR)]
+        parcels = []  # [mass, composition], bottom to top
+        for i in range(nC):
+            m = sum(grid[i].AqComp.values())
+            if m > 0:
+                parcels.append([m, dict(grid[i].AqComp)])
+        filled = []
+        p = 0
+        for i in range(nC):
+            rockM = sum(rockCopy[i].values())
+            cellM = grid[i].Mass - grid[i].getIceMass()
+            need = cellM - rockM if (cellM - rockM) > 10000 else 0.0  # as in distributeWater
+            if need > 0:
+                filled.append(i)
+            while need > 0 and p < len(parcels):
+                m, comp = parcels[p]
+                take = min(need, m)
+                frac = take / m
+                for e, v in comp.items():
+                    amt = v if frac == 1.0 else v * frac
+                    aqCopy[i][e] = aqCopy[i].get(e, 0.0) + amt
+                    comp[e] = v - amt
+                parcels[p][0] = m - take
+                need -= take
+                if parcels[p][0] <= 0 or frac == 1.0:
+                    p += 1
+        # Water left over (space ran out, e.g. by rounding): keep it, in the highest wet cell
+        left = {}
+        for m, comp in parcels[p:]:
+            for e, v in comp.items():
+                left[e] = left.get(e, 0.0) + v
+        if left and sum(left.values()) > 0:
+            top = filled[-1] if filled else nC - 1
+            total = sum(sum(c.values()) for c in aqCopy[:nC]) + sum(left.values())
+            if sum(left.values()) > 1e-9 * total:
+                warn("water_overflow", f"{sum(left.values()):.6g} kg of water had no space; added to cell {top}")
+            for e, v in left.items():
+                aqCopy[top][e] = aqCopy[top].get(e, 0.0) + v
+        return aqCopy
+
+    def mixWater(aqCopy, rockCopy, nC, phi):
+        '''
+            Exchange between pore water and the ocean. Ocean cells (water without rock) are
+            mixed with each other completely; each other cell exchanges a fraction phi of its
+            water with a common pool made of the ocean and those exchanged fractions. Every
+            element is conserved and no amount can become negative.
+                aqCopy - water composition of each cell (modified in place)
+                phi - fraction exchanged this step, 0 to 1
+        '''
+        wet = [i for i in range(nC) if sum(aqCopy[i].values()) > 0]
+        ocean = [i for i in wet if sum(rockCopy[i].values()) == 0]
+        pores = [i for i in wet if i not in ocean]
+        pool = {}
+        for i in ocean:
+            for e, v in aqCopy[i].items():
+                pool[e] = pool.get(e, 0.0) + v
+        for i in pores:
+            for e, v in aqCopy[i].items():
+                pool[e] = pool.get(e, 0.0) + phi * v
+        poolM = sum(pool.values())
+        if poolM <= 0:
+            return
+        for i in pores:
+            m = sum(aqCopy[i].values())
+            new = {e: (1.0 - phi) * v for e, v in aqCopy[i].items()}
+            for e, v in pool.items():
+                new[e] = new.get(e, 0.0) + v / poolM * phi * m
+            aqCopy[i] = new
+        for i in ocean:
+            m = sum(aqCopy[i].values())
+            aqCopy[i] = {e: v / poolM * m for e, v in pool.items()}
 
     # Function to compress rocks after removing fluid. This is a mess
     def squishRocks(grid,nC):
