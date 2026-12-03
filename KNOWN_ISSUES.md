@@ -28,25 +28,20 @@ dissolved (87-93% of the inorganic N from ~26 Myr on, in the Demo before d15547f
 NH4-bearing phyllosilicate or similar would be needed to keep N in the rock. (The Demo
 rock's N was 0.417 wt%, ~1.9x the Ceres paper's CI value; it is now 0.271 wt%, d15547f.)
 
-### Water-rock leaching with EQ3/6 (off by default)
-`WOW.eq36_leaching` (run_case.py `--leaching`): when a rock cell's EQ3/6 runs, its pore
-water's native dissolved load (from Perple_X, melted ice, ...) is equilibrated in full with
-a W:R share (`WOW.water_rock_ratio`) of the rock-derived inventory: rock (graphite and
-rock-bound elements excluded) plus what the water already leached. The leached part is
-kept in the water as "<el>_lch" (a ledger that moves with the water and ice) so only
-rock-derived material returns to the rock, and repeating the calculation gives the same
-answer. Open: whether this should be the default; the W:R value; equilibrium vs kinetics.
+### Water-rock leaching with EQ3/6 (on by default)
+`WOW.eq36_leaching` (default on; run_case.py `--no-leaching` turns it off): when a rock
+cell's EQ3/6 runs, its pore water's native dissolved load (from Perple_X, melted ice, ...)
+is equilibrated in full with a W:R share (`WOW.water_rock_ratio`, default 1, a placeholder)
+of the rock-derived inventory: rock (graphite and rock-bound elements excluded) plus what
+the water already leached. The leached part is kept in the water as "<el>_lch" (a ledger
+that moves with the water and ice) so only rock-derived material returns to the rock, and
+repeating the calculation gives the same answer. Ice that melts in a rock cell picks up
+its solutes this way. Open: the W:R value; equilibrium vs kinetics.
 
 ### High-temperature water-rock chemistry
 EQ3/6 is skipped above the temperature limit of the database selected by pressure (350 °C
 below 0.5 kbar, 600 °C below 1.5 kbar, 900 °C below 2.5 kbar, 1000 °C above), so there is no
 aqueous chemistry or leaching in hotter cells.
-
-### First pore water is a concentrated HCl solution
-10% of the body's Cl starts in the ice with no cation. The first water that melts into a
-rock cell (a tiny amount) is ~2 mol/kg HCl; the cell's W:R share of rock is too small to
-balance it with Na, and EQ3NR does not converge (4 soft failures at step 8 of the Demo).
-Putting the ice's Cl in as a salt (e.g. NaCl) would avoid this.
 
 ### Ocean chemistry: no cations, and EQ3 starts from HCl
 The fluid Perple_X releases carries H, O, N (and a little C), but no cations, so with
@@ -154,15 +149,16 @@ capacity ~1,000 instead of ~2,000–2,500 J/kg/K.
 Fixed in 9e50cb2 (reference regenerated in the following commit). Cl was a global constant (0.0141 wt% of the body,
 always fully dissolved). It is now an element in the rock, water and ice inventories:
 initial amount and rock/ice split are parameters (`run_case.py --cl-total`, default 698
-ppm of the body, CI chondrites, Lodders 2003; `--cl-rock-fraction`, default 0.9; helper
+ppm of the body, CI chondrites, Lodders 2003; `--cl-rock-fraction`, default 1.0 (all in the rock; was 0.9); helper
 `WOW.add_element`). Rock Cl is an active Perple_X component (Cl2 → Cl transformation in
 `rock/perplex_build_template.dat`; it forms halite). Cl dissolved in pore water stays
 dissolved when Perple_X re-equilibrates or a cell copies its rock composition
 (`WOW.dissolved_only_elements`). EQ3NR takes each cell's Cl- from its own water. Element
 mass balance is now checked every step (`WOW.mass_balance_rtol`) and recorded by
 `run_case.py`; all elements, Cl included, are conserved to ~1e-15 over a full run.
-Until leaching is added, rock Cl stays in the rock. With the defaults the initial ice is
-~7 wt% Cl (10% of the body's Cl in 0.1% of its mass).
+Rock Cl reaches the water by leaching. (With 10% of the Cl in the ice, the old default,
+the ice was ~7 wt% Cl with no cation; the first melt was ~2 mol/kg HCl and EQ3NR failed
+on 4 cells at step 8. All Cl now starts in the rock.)
 
 ### All radioisotopes follow their parent elements; U and Th stay with the rock
 Radioisotopes were stored per cell as fixed mass fractions and rescaled by `squishRocks`

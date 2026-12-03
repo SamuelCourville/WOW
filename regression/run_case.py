@@ -69,7 +69,7 @@ _wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 # Model setup (mirrors Demo.ipynb)
 # ----------------------------------------------------------------------------
 def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_temp=0.0,
-               cl_total=698e-6, cl_rock_fraction=0.9, k_total=544e-6, organic_c_fraction=0.57):
+               cl_total=698e-6, cl_rock_fraction=1.0, k_total=544e-6, organic_c_fraction=0.57):
     Radius = 480000
     planet = WOW.Planet(nr, start_myr * 1e6 * YR, end_myr * 1e6 * YR, Radius,
                         maxnt, temp_step, press_step)
@@ -215,8 +215,9 @@ def main():
     p.add_argument("--end-myr", type=float, default=4567)
     p.add_argument("--water-rock-ratio", type=float, default=1.0,
                    help="W:R mass ratio of the water-rock EQ3/6 equilibrium")
-    p.add_argument("--leaching", action="store_true",
-                   help="experimental: EQ3/6 water-rock equilibrium sets the pore water's dissolved load")
+    p.add_argument("--no-leaching", dest="leaching", action="store_false",
+                   help="turn off water-rock leaching (EQ3/6 water-rock equilibrium sets the "
+                        "pore water's dissolved load; on by default)")
     p.add_argument("--mixing-timescale", type=float, default=0.0,
                    help="pore water / ocean exchange timescale in years (0 = well mixed)")
     p.add_argument("--k-total", type=float, default=544e-6,
@@ -224,8 +225,9 @@ def main():
                         "Lodders 2003); 0 = not tracked, fixed 40K abundance as before")
     p.add_argument("--cl-total", type=float, default=698e-6,
                    help="chlorine mass fraction of the body (default: CI chondrites, Lodders 2003)")
-    p.add_argument("--cl-rock-fraction", type=float, default=0.9,
-                   help="fraction of the chlorine that starts in the rock (the rest is in the ice)")
+    p.add_argument("--cl-rock-fraction", type=float, default=1.0,
+                   help="fraction of the chlorine that starts in the rock (the rest is in the ice); "
+                        "default all in the rock: melt water picks it up by leaching")
     p.add_argument("--organic-c-fraction", type=float, default=0.57,
                    help="fraction of the rock's C in inert organic matter (0 = none)")
     p.add_argument("--perturb-temp", type=float, default=0.0,

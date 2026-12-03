@@ -25,15 +25,16 @@ perplex_files = {
 # calculation runs, its pore water is equilibrated with its rock and the dissolved amount
 # of every element except H and O (which are the water itself) is set to the EQ3/6 result,
 # moving the difference between rock and water. Those elements then stay dissolved when
-# Perple_X re-equilibrates the rock (see is_dissolved_only).
-eq36_leaching = False
+# Perple_X re-equilibrates the rock (see is_dissolved_only). Ice that melts in a rock cell
+# picks up its solutes this way.
+eq36_leaching = True
 
 # Perple_X phases that do not react with water at these conditions: left out of the rock
 # that EQ3/6 equilibrates with the pore water (graphite is also suppressed in EQ3/6).
 eq36_inert_phases = {"gph"}
 
 # Water:rock mass ratio of that equilibrium: each kg of pore water reacts with 1/ratio kg
-# of the cell's rock (all of it if the cell has less).
+# of the cell's rock (all of it if the cell has less). Placeholder value, to be refined.
 water_rock_ratio = 1.0
 
 # EQ3/6 runs for a cell only after a significant change since its last EQ3/6 calculation:
