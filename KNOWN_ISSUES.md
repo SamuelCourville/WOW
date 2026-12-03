@@ -106,8 +106,10 @@ porous, water-filled rock layer (contiguous rock cells with porosity > 0, pore w
 T > 273.15 K) conducts Nu times faster, Nu = max(1, (Ra/Ra_crit)^exponent), with the
 porous-medium Rayleigh number from the layer's thickness, the temperature difference to the
 cell above it, water's expansivity and viscosity at the mean temperature, and
-`WOW.hydrothermal_params` (permeability 1e-14 m^2, a placeholder; Ra_crit = 4 pi^2;
-exponent 1). Each step's layers, Ra and Nu are in run_case.py's step_log. Open: the
+`WOW.hydrothermal_params` (permeability 1e-16 m^2 by default, the low end of published
+estimates, set with run_case.py `--permeability`; Ra_crit = 4 pi^2; exponent 1). In the
+Demo, 1e-16 never reaches the critical Rayleigh number (the 1e-14 run peaked at Ra = 112,
+so 1e-16 gives ~1); 1e-14 convects weakly (Nu <= 2.8) and 1e-12 strongly (Nu <= 50). Each step's layers, Ra and Nu are in run_case.py's step_log. Open: the
 permeability and its dependence on porosity, pressure and alteration (it is a single
 constant); water's density and heat capacity are constants; convection only enhances
 conduction (no advection of pore water or solutes, which still mix with the ocean through

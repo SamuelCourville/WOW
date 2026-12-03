@@ -78,10 +78,10 @@ mixed_cell_min_ocean_fraction = 0.1
 # H and dT the layer's thickness and the temperature difference across it (to the cell
 # above the layer), water properties at the layer's mean temperature, g at its mid-depth.
 # Energy is conserved (finite-volume conduction); the time step stays set by the material
-# conductivity. permeability (m^2) is a placeholder: published estimates for Ceres and
-# Enceladus span ~1e-16 to 1e-12.
+# conductivity. permeability (m^2) is a parameter (run_case.py --permeability): published
+# estimates for Ceres and Enceladus span ~1e-16 to 1e-12; the default is the low end.
 hydrothermal = True
-hydrothermal_params = {"permeability": 1e-14, "Ra_crit": 4 * 3.141592653589793**2, "exponent": 1.0}
+hydrothermal_params = {"permeability": 1e-16, "Ra_crit": 4 * 3.141592653589793**2, "exponent": 1.0}
 
 
 def water_viscosity(T):
