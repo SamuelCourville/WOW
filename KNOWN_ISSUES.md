@@ -95,10 +95,6 @@ the last digits. Measured noise (60–2000 Myr, rock cells): mean ~0 K, RMS ~4.6
 the stability limit after, which lands during peak 26Al heating (Tmax 196 → 305 K in one
 step in the Demo case).
 
-### Heat conduction scheme assumes a uniform grid
-`thermal/thermalConduction.py:40-42`: the spherical term uses the cell index `i` as
-r/Δr, which holds only for equal cell thickness; `updateBulk` makes cells unequal.
-
 ### Ocean temperature cap
 Ocean cells (and the MIXED seafloor cell) are held at 273.15 K, a stand-in for convection;
 the cap ignores the freezing-point depression computed elsewhere. Its excess heat now goes
@@ -143,9 +139,10 @@ has no NH4-bearing solid, while Ceres's surface shows ammoniated phyllosilicates
 all inorganic N is forced into the water (see "Nitrogen has no solid host"); an NH4-bearing
 phyllosilicate is needed.
 
-### No verification against analytic solutions or resolution
-There is no test of the conduction solver against analytic solutions and no convergence study
-in the number of cells, the Perple_X grid spacing (`PressStep`) or the time step. Perple_X
+### Verification: resolution and time step
+`regression/test_conduction.py` checks conduction against an analytic solution (see Fixed),
+but there is no convergence study of the whole model in the number of cells, the Perple_X
+grid spacing (`PressStep`) or the time step. Perple_X
 noise (~4.6 K RMS) is comparable to several physical effects, so differences between runs
 need noise estimates (small ensembles with `--perturb-temp`) before they are interpreted.
 
@@ -162,6 +159,20 @@ checked. `latent_copied` (cells between Perple_X cells inheriting their grid cel
 pending reaction heat per unit mass) is an approximation.
 
 ## Fixed
+
+### The conduction scheme was consistent only for equal cell thicknesses
+`ThermalConduction.thermalCondStep` solved kappa (T'' + 2T'/r) with second-derivative
+weights from the product of two cell thicknesses, the spherical term with the cell index as
+r/dr, and not in conservative form. On WOW's grid (8.4 km rock cells, ~22 km ocean and ice
+cells) it did not converge to the analytic cooling-sphere solution (7% error at any
+resolution) and lost or gained 20-50% of the heat in that test; in the Demo its energy
+residual was +-4% of radiogenic heat over Gyr windows. It is replaced by a finite-volume
+step (`ThermalConduction.finiteVolumeStep`, `WOW.conduction_scheme = "finite_volume"`): each
+cell's heat changes by the heat through its faces (4 pi r^2, the two half-cells in series),
+so energy is conserved exactly and any thicknesses are handled; it is implicit (backward
+Euler) and uses the same time steps. `regression/test_conduction.py` checks convergence on
+uniform, non-uniform and WOW-like grids and energy closure; run_case.py
+`--legacy-conduction` selects the old scheme.
 
 ### Heat did not move with material
 When `matTrans.differentiate` moved rock and water between cells, each cell kept its

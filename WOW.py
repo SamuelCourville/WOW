@@ -70,6 +70,11 @@ dissolved_only_elements = {"Cl"}
 # through its rock part only.
 mixed_cell_min_ocean_fraction = 0.1
 
+# Heat conduction: "finite_volume" (conservative, any cell thicknesses; see
+# thermal/thermalConduction.py and regression/test_conduction.py) or "legacy" (the original
+# scheme, consistent only for equal cell thicknesses)
+conduction_scheme = "finite_volume"
+
 # Heat moves with material when matTrans.differentiate moves rock and water between cells
 # (Planet.move_material_heat): each cell's temperature is set from the heat of what it
 # received. Only net movement of rock and water carries heat; the mixing of dissolved
@@ -1267,16 +1272,24 @@ class Planet:
         Rs = np.array([self.grid[k,i].Bot for i in range(0,self.nr)])      # Is this right??? Use average of top and bottom?
         
         # Do a thermal conduction step and calculate the time step
-        temp2, dtime = ThermalConduction.thermalCondStep(temp,Cp,Tcond,rho,Rs,k,self.times[k])
-
-        # Energy budget: heat conducted into the fixed surface cell (finite-volume flux
-        # across its lower boundary, time-centred), and the conduction step's own change
         n = self.nr
         M = np.array([self.grid[k,i].Mass for i in range(n)])
-        top, bot = self.grid[k,n-2], self.grid[k,n-1]
-        dist = 0.5*(top.Top-top.Bot) + 0.5*(bot.Top-bot.Bot)
-        T_mid = 0.5*(temp[n-2]+temp2[n-2])
-        F_surf = 4*np.pi*bot.Bot**2 * 0.5*(Tcond[n-2]+Tcond[n-1]) * (T_mid-temp[n-1]) / dist * dtime
+        if conduction_scheme == "legacy":
+            temp2, dtime = ThermalConduction.thermalCondStep(temp,Cp,Tcond,rho,Rs,k,self.times[k])
+            # heat conducted into the fixed surface cell (finite-volume estimate across its
+            # lower boundary, time-centred)
+            top, bot = self.grid[k,n-2], self.grid[k,n-1]
+            dist = 0.5*(top.Top-top.Bot) + 0.5*(bot.Top-bot.Bot)
+            T_mid = 0.5*(temp[n-2]+temp2[n-2])
+            F_surf = 4*np.pi*bot.Bot**2 * 0.5*(Tcond[n-2]+Tcond[n-1]) * (T_mid-temp[n-1]) / dist * dtime
+        else:
+            dtime = ThermalConduction.timeStep(Cp, Tcond, rho, Rs, self.times[k])
+            Tops = np.array([self.grid[k,i].Top for i in range(n)])
+            temp2 = ThermalConduction.finiteVolumeStep(temp, Cp, Tcond, M, Rs, Tops, dtime)
+            F_surf = ThermalConduction.last_surface_heat
+
+        # Energy budget: the conduction step's own change against the heat it sent to the
+        # surface cell (zero residual for the finite-volume scheme)
         dE_cond = float(np.sum((M*Cp*(temp2-temp))[:n-1]))
         self.energy_step["surface_conduction"] -= F_surf
         self.energy_step["residual_conduction"] += dE_cond + F_surf

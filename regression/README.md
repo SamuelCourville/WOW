@@ -33,6 +33,16 @@ To compare full histories visually (e.g. before replacing the reference):
 ../.venv/bin/python regression/compare_figures.py --out FIGDIR old_run:Old new_run:New
 ```
 
+## Conduction test
+
+```bash
+../.venv/bin/python regression/test_conduction.py
+```
+
+Checks the conduction step against the analytic solution for a cooling sphere on uniform
+and non-uniform grids (including WOW's rock / ocean / ice geometry) and checks that energy
+is conserved; exit code 0 if all pass (~25 s).
+
 ## Run and compare
 
 ```bash
