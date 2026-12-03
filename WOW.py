@@ -537,7 +537,11 @@ class gridCell:
             if "H" in self.AqComp:
                 WR=water_rock_ratio
                 AqCompH2O = aqStep.refactor_water(self.AqComp)
-                heat2, frozen, newIceComp = aqStep.simple_freeze(AqCompH2O, self.AqComp, self.Temp)
+                if ct==cellTypes.MIXED:
+                    # freezes and melts partially, in Planet.transferHeat (mixed_phase_change)
+                    heat2, frozen, newIceComp = 0, False, None
+                else:
+                    heat2, frozen, newIceComp = aqStep.simple_freeze(AqCompH2O, self.AqComp, self.Temp)
                 if frozen:
                     # All pore fluid freezes; solutes stay trapped in the ice.
                     # (Previously a typo, self.Aqcomp, left the fluid in AqComp and
@@ -607,7 +611,7 @@ class gridCell:
             self.TCond=LookupProps.calcThermalCond(ks,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Cp= LookupProps.calcHeatCap(cps,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Dens=LookupProps.calcDens(rhos,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
-            if self.Celltype==cellTypes.MIXED:
+            if self.Celltype==cellTypes.MIXED and self.ocean_water_mass() > 0:
                 self.TCond = self.mixed_conductivity(ks, rhos, crossRef)
 
 
@@ -630,6 +634,49 @@ class gridCell:
             self.Temp+=self.HtoAdd/self.Cp/self.Mass
             self.HtoAdd=0
         return
+
+    def mixed_phase_change(self):
+        """
+           Partial freezing and melting of a MIXED (seafloor) cell, as freeze_complex does
+           for ocean cells. Below the freezing point of its water it freezes just enough
+           water (pure H2O; solutes stay in the liquid) to warm back to the freezing point;
+           above it, it melts just enough of its ice to cool back to it. The latent heat is
+           the cell's own (334 kJ/kg). If all of its water freezes, its solutes are trapped
+           in the ice; melting ice releases them in proportion.
+           Returns the mass of water frozen (positive) or melted (negative), kg.
+        """
+        L = 334e3
+        C = self.Cp * self.Mass
+        if C <= 0:
+            return 0.0
+        h2o = self.AqComp.get("H", 0.0) + self.AqComp.get("O", 0.0)
+        fp = calcFreezePoint(aqStep.refactor_water(dict(self.AqComp))) if h2o > 0 else 273.15
+        if self.Temp < fp and h2o > 0:
+            m = min(h2o, (fp - self.Temp) * C / L)
+            f = m / h2o
+            for el in ("H", "O"):
+                dm = self.AqComp[el] * f
+                self.AqComp[el] -= dm
+                self.IceComp[el] = self.IceComp.get(el, 0.0) + dm
+            if f >= 1.0:   # all frozen: the solutes stay in the ice
+                for el in [e for e in self.AqComp if e not in ("H", "O")]:
+                    self.IceComp[el] = self.IceComp.get(el, 0.0) + self.AqComp.pop(el)
+                self.AqComp = {e: v for e, v in self.AqComp.items() if v != 0}
+            self.Temp += m * L / C
+            return m
+        ice = self.IceComp.get("H", 0.0) + self.IceComp.get("O", 0.0)
+        if self.Temp > fp and ice > 0:
+            m = min(ice, (self.Temp - fp) * C / L)
+            f = m / ice
+            for el in list(self.IceComp):
+                dm = self.IceComp[el] * f
+                self.IceComp[el] -= dm
+                self.AqComp[el] = self.AqComp.get(el, 0.0) + dm
+            if f >= 1.0:
+                self.IceComp = {}
+            self.Temp -= m * L / C
+            return -m
+        return 0.0
 
     def mixed_conductivity(self, ks, rhos, crossRef):
         """
@@ -863,7 +910,12 @@ class gridCell:
         #elif not self.getRockMass()==0 and not self.getWaterMass()==0:
         #    self.Celltype=cellTypes.MIXED
         elif not self.getRockMass()==0 and not self.getIceMass()==0:
-            self.Celltype=cellTypes.UNDIFF
+            # rock and ice: primordial material, or a MIXED seafloor cell whose ocean part
+            # has (partly) frozen (it keeps freezing and melting partially)
+            if self.Celltype==cellTypes.MIXED:
+                self.Celltype=cellTypes.MIXED
+            else:
+                self.Celltype=cellTypes.UNDIFF
         else: #if not self.Celltype==cellTypes.ICE:
             self.Celltype=cellTypes.IGNORE
             
@@ -1167,6 +1219,9 @@ class Planet:
                     #print(dT)
                     #print(latentF)
             self.grid[k,i].Temp=self.grid[k,i].Temp+dT
+            # the MIXED seafloor cell freezes or melts partially at its freezing point
+            if self.grid[k,i].Celltype==cellTypes.MIXED:
+                self.grid[k,i].mixed_phase_change()
             # ocean cells, and the MIXED seafloor cell (its ocean part convects with the
             # ocean), are held at the ocean's temperature: heat above 273.15 K goes upward
             if self.grid[k,i].Celltype in (cellTypes.FLUID, cellTypes.MIXED) and self.grid[k,i].Temp>273.15:

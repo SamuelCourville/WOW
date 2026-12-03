@@ -132,17 +132,37 @@ initial brine is pushed up into the ocean.
 - Insoluble organic matter is carried but never reacts (`organicBreakdown` in
   `rock/rockEquil.py:12` is not called).
 
-### The seafloor cell freezes and melts all at once
-Pore water in rock and MIXED cells freezes all at once (`aqStep.simple_freeze`) and the ice
-of an undifferentiated (rock + ice) cell melts all at once above 273.15 K
-(`callIceEquil`), with latent heat kept in buffers. Near the end of the Demo history, when
-the heat reaching the seafloor is close to what the ice shell conducts away, the seafloor
-cell freezes (3.86 Gyr), melts again (4.07 Gyr) and refreezes (4.21 Gyr). Energy is
-conserved, but the switching shows as spikes in the water reservoirs. Partial freezing
-(as `freeze_complex` does for ocean cells) would smooth it. A frozen seafloor cell is
-classified UNDIFF (rock + ice), so `squishRocks` no longer moves its rock.
+### Equilibrium N and C speciation at low temperature; no NH4-bearing solid
+EQ3/6 equilibrates the ocean and pore water fully, so at 0-100 °C it converts NH4+/NH3 to
+N2(aq) (up to ~0.8 mol/kg in the Demo) and CO2/HCO3- to methane, and forms metastable
+organic species (methionine, acetamide, urea, acetate, formate). At these temperatures
+those reactions are strongly inhibited kinetically, so the predicted water is probably too
+reduced and too N2-rich. Options: suppress the kinetically inhibited species in EQ3/6 (or
+decouple the N2/NH4+ and CH4/CO2 couples), or impose redox constraints. Related: Perple_X
+has no NH4-bearing solid, while Ceres's surface shows ammoniated phyllosilicates, so nearly
+all inorganic N is forced into the water (see "Nitrogen has no solid host"); an NH4-bearing
+phyllosilicate is needed.
+
+### No verification against analytic solutions, energy budget or resolution
+There is no test of the conduction solver against analytic solutions, no energy-
+conservation check (mass is checked every step; energy is not), and no convergence study
+in the number of cells, the Perple_X grid spacing (`PressStep`) or the time step. Perple_X
+noise (~4.6 K RMS) is comparable to several physical effects, so differences between runs
+need noise estimates (small ensembles with `--perturb-temp`) before they are interpreted.
 
 ## Fixed
+
+### The seafloor cell froze and melted all at once
+Pore water in rock cells freezes all at once (`aqStep.simple_freeze`) and the ice of an
+undifferentiated (rock + ice) cell melts all at once above 273.15 K (`callIceEquil`).
+Applied to the MIXED seafloor cell, this made it freeze (3.86 Gyr), melt again (4.07 Gyr)
+and refreeze (4.21 Gyr) in the Demo, and a frozen seafloor cell became UNDIFF. Now a MIXED
+cell freezes and melts partially at the freezing point of its water
+(`gridCell.mixed_phase_change`, called in `Planet.transferHeat` before the ocean cap): it
+freezes just enough water to warm back to the freezing point, or melts just enough ice to
+cool back to it; solutes stay in the liquid and are trapped in the ice only if all of the
+water freezes. A MIXED cell keeps its type while it holds ice. Rock cells still freeze
+their pore water all at once.
 
 ### Freezing an ocean cell completely made fake ice and negative impurities
 When the last of an ocean cell's water froze (`aqStep.freeze_complex`), the mass of its
