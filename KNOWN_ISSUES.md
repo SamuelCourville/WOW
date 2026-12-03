@@ -67,17 +67,35 @@ database) and the cell gets no aqueous result for that step. The same input conv
 at slightly different temperatures or with the 500 bar database, so a retry (nudge T,
 or neighbouring database) would likely recover a result.
 
-### Latent heat from Perple_X enthalpy, and the temperature plateaus
-`WOW.py:275`: the change in Perple_X's (solid) enthalpy between equilibrations, times
-cell mass, goes into a latent-heat buffer that must be paid off before the temperature
-rises. Perple_X enthalpy includes sensible heat, so warming may be counted twice (once
-through Cp, once in the buffer). This produces the temperature plateaus in the interior
-(e.g. 325 K at 45–80 Myr in the Demo case), and the timing of the plateaus is where
-most run-to-run sensitivity comes from (next item). Example: adding Cl (0.06 wt% of the
-rock, as halite) tips the centre's first assemblage at 308 K from spinel to goethite;
-the goethite → spinel change at the next equilibration then puts a 102 kJ/kg jump
-(instead of 34) into the buffer, and the 325 K plateau lasts until 116 Myr instead of
-62 Myr (centre up to 40 K cooler in between).
+### Latent heat is wrong in three ways (energy is conserved only relative to it)
+The energy budget closes to 1e-10 of radiogenic heat (dfada28), but it takes the latent
+terms as physical, and they are not right (Demo full history, full_V):
+- Perple_X reactions double-count sensible heat. At each re-equilibration the change of
+  Perple_X's solid specific enthalpy, times the whole cell's mass, goes into a buffer that
+  must be paid off before the temperature rises (`gridCell.cell_equilibrate`). That
+  enthalpy change includes the sensible heat of the warming since the last equilibration,
+  already paid through Cp: the median dH/dT of these steps is 1092 J/kg/K, the cell's Cp
+  (1088). The buffers absorbed 2.2e26 J (14% of radiogenic heat; 13% through cells that
+  copy their grid cell's buffer), more than the 1.25e26 J it took to warm the rock cells
+  from their first equilibration to their peak, so rock heats as if its heat capacity were
+  roughly doubled. This makes the temperature plateaus (e.g. 327 K at ~26-90 Myr) and much
+  of the run-to-run sensitivity (a 102 kJ/kg jump instead of 34 when Cl tips the centre's
+  first assemblage). A few steps are real reactions (dH/dT of 6000-8300 J/kg/K at 26 Myr
+  and at 1.0-1.5 Gyr in the core, antigorite breakdown), but even these use the solid
+  enthalpy only (the released water's enthalpy is left out) per kg of solid times the
+  cell's total mass.
+- Cells between Perple_X cells copy their grid cell's whole buffer (per unit mass),
+  replacing their own, rather than the new reaction heat only (`latent_copied`).
+- The primordial ice never pays its latent heat. In the Demo all of the body's water
+  (42% of its mass) starts in the rock composition, not as ice (initial ice 0.1%). Its
+  melting heat, 1.3e26 J (8% of radiogenic heat), is never charged: undifferentiated cells
+  warm from 196 K to 308 K in one step (5.1 -> 11 Myr) with no pause at 273 K
+  (`latent_melt` books 3e23 J).
+Freezing and melting of ocean, ice and the mixed seafloor cell are consistent (334 kJ/kg,
+direct or through buffers). Fixing the above needs: the reaction enthalpy at fixed
+temperature (Perple_X enthalpy change minus Cp dT, with the fluid's enthalpy and a
+consistent mass basis), copying only the new reaction heat, and the primordial water as ice
+(or charging its melting heat when undifferentiated material first passes 273 K).
 
 ### Results are sensitive to Perple_X's numerical noise
 MEEMUM's answer changes at the ~1e-4 level when the last digits of T or P change (its
