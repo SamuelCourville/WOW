@@ -69,7 +69,8 @@ _wrap(WOW.Planet, "run_aq_jobs", "eq36_wall")
 # Model setup (mirrors Demo.ipynb)
 # ----------------------------------------------------------------------------
 def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_temp=0.0,
-               cl_total=698e-6, cl_rock_fraction=1.0, k_total=544e-6, organic_c_fraction=0.57):
+               cl_total=698e-6, cl_rock_fraction=1.0, k_total=544e-6, organic_c_fraction=0.57,
+               water_as_ice=True):
     Radius = 480000
     planet = WOW.Planet(nr, start_myr * 1e6 * YR, end_myr * 1e6 * YR, Radius,
                         maxnt, temp_step, press_step)
@@ -111,6 +112,12 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
         WOW.add_element(init_RockComp, "Cl", cl_total * cl_rock_fraction)
         WOW.add_element(init_IceComp, "Cl", cl_total * (1 - cl_rock_fraction))
 
+    # The rock's free water starts as ice (the water its minerals hold at 0 °C stays in
+    # the rock): WOW.free_water_to_ice
+    minerals = None
+    if water_as_ice:
+        _, *minerals = WOW.free_water_to_ice(init_RockComp, init_IceComp)
+
     # Radioisotope abundances at CAI formation (mass fractions of the body), computed from
     # the final element amounts so that each isotope/parent ratio is exact. WOW ties each
     # isotope to its parent element (WOW.isotope_parents). No dilution factor.
@@ -129,6 +136,8 @@ def build_demo(nr, maxnt, temp_step, press_step, start_myr, end_myr, perturb_tem
     rho = 9.38e20 / (4.0 / 3.0 * np.pi * Radius ** 3)
     planet.initialize_comp("ceres", init_IceComp, init_RockComp, init_Radio,
                            init_Temp, rho, 0.5, 1000)
+    if minerals:
+        planet.set_initial_minerals(*minerals)
     return planet
 
 
@@ -227,6 +236,9 @@ def main():
     p.add_argument("--no-leaching", dest="leaching", action="store_false",
                    help="turn off water-rock leaching (EQ3/6 water-rock equilibrium sets the "
                         "pore water's dissolved load; on by default)")
+    p.add_argument("--water-in-rock", action="store_true",
+                   help="keep all of the Demo's water in the rock composition (the original setup); "
+                        "by default the rock's free water starts as ice")
     p.add_argument("--legacy-conduction", action="store_true",
                    help="use the original conduction scheme (consistent only for equal cell thicknesses)")
     p.add_argument("--keep-cell-temperature", action="store_true",
@@ -257,7 +269,7 @@ def main():
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
                         args.cl_total, args.cl_rock_fraction, args.k_total,
-                        args.organic_c_fraction)
+                        args.organic_c_fraction, not args.water_in_rock)
 
     step_log = []
     status, err = "ok", None

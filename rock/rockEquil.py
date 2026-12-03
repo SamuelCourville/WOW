@@ -58,10 +58,35 @@ def organicBreakdown(comp, org, p, t, prevOrgT):
     return comp, Norg, volatiles, newOrgT
 
 
-def rockEquil(Comp,AqComp,P,T,prevOrgT):
+def bulk_enthalpy_cp(rows, names):
+    '''
+        Enthalpy (J/kg) and heat capacity (J/K/kg) of the whole equilibrium assemblage,
+        fluid included, from a parsed MEEMUM result (None, None if absent)
+    '''
+    if "Bulk_rs" not in names:
+        return None, None
+    b = rows[list(names).index("Bulk_rs")]
+    return b.get("Enthalpy (J/kg)"), b.get("Heat Capacity (J/K/kg)")
+
+
+def rockEquil(Comp,AqComp,P,T,prevOrgT,T_prev=None):
     '''
         Executes Perple_X (MEEMUM) on grid cell's composition. Safe to call from
         several threads.
+        T_prev: temperature (K) of the cell's previous equilibration. If given, the
+        reaction heat since then is computed (see below).
+        Returns composition, phase data, phase names, solid enthalpy, organic temperature,
+        volatiles, success, the reaction heat per kg of the equilibrated system (J/kg,
+        positive = endothermic; None if not computed) and that system's mass (kg).
+
+        Reaction heat: the same composition is also equilibrated at T_prev, and
+            q = [h(T) - h(T_prev)] - (c(T_prev) + c(T)) / 2 * (T - T_prev),
+        with h and c the enthalpy and heat capacity of the whole assemblage, fluid
+        included (Perple_X's aggregate heat capacity is that of the assemblage with fixed
+        phase amounts). q is the enthalpy of the reactions between the two temperatures:
+        the sensible heat, already paid through the cell's Cp, is removed, and the released
+        or bound water's enthalpy is included. Using one composition at both temperatures
+        keeps water moved in or out and leaching out of q.
     '''
     if "IOM" in Comp:
         org = Comp["IOM"]
@@ -130,12 +155,24 @@ def rockEquil(Comp,AqComp,P,T,prevOrgT):
     newCompDict = normalize_dictionary_values(newCompDict)
 
 
+    rxn = None
+    if success and T_prev is not None and 273.15 <= T_prev < T:
+        h2, c2 = bulk_enthalpy_cp(ddicts, spec_list)
+        rows1, names1, _, err1, out1 = perplex.equilibrate(diffComp, Pc, T_prev-273.15)
+        h1, c1 = bulk_enthalpy_cp(rows1, names1)
+        if None in (h1, c1, h2, c2):
+            warn("perplex_reaction_heat_failed",
+                 "Perple_X gave no assemblage at the previous temperature; no reaction heat this step",
+                 T_K=round(T, 2), T_prev_K=round(T_prev, 2), P_kbar=round(Pc, 4))
+        else:
+            rxn = (h2 - h1) - 0.5 * (c1 + c2) * (T - T_prev)
+
     newOrgT=T
     volatiles={}
 
     #E=0 # The enthalpy reported from perplex is super unstable, leading to issues. Need to think about how to fix.
 
-    return newCompDict, ddicts, specAr, E, newOrgT, volatiles, success
+    return newCompDict, ddicts, specAr, E, newOrgT, volatiles, success, rxn, sumComp
 
 def normalize_dictionary_values(dictionary):
     '''

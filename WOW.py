@@ -157,6 +157,39 @@ def merge_leached(comp):
     return out
 
 
+def free_water_to_ice(rock, ice, T_K=273.15, P_Pa=5e7):
+    """
+        Move the rock's free water into the ice: Perple_X equilibrates the rock (without
+        rock-bound elements) at T_K, P_Pa, and the H and O of its fluid phase(s) become ice;
+        the water its minerals hold stays in the rock. (MEEMUM gives no result below 0 °C;
+        the free fluid of the Demo rock changes by <1% between 0 and 25 °C and 0 and
+        1.3 kbar.) rock and ice are {element: mass} and are modified in place.
+        Returns the mass of water moved and the rock's mineral assemblage (phase names
+        and phase data, fluid removed) for Planet.set_initial_minerals: the rock's
+        properties then come from its minerals rather than from the "undiff" table entry
+        (which stands for rock with all of its water).
+    """
+    import perplex
+    comp = {e: m for e, m in rock.items() if e not in rock_bound_elements and m > 0}
+    total = sum(comp.values())
+    rows, names, _, err, out_file = perplex.equilibrate(
+        {e: 100 * m / total for e, m in comp.items()}, P_Pa / 1e8, T_K - 273.15)
+    if not names:
+        raise ExternalToolError(f"Perple_X gave no assemblage for the initial rock ({err}); see {out_file}")
+    moved = 0.0
+    for name, row in zip(names, rows):
+        if not str(name).startswith("F"):
+            continue
+        for el in ("H", "O"):
+            m = row["wt%"] / 100 * row.get(el, 0.0) / 100 * total
+            m = min(m, rock.get(el, 0.0))
+            rock[el] -= m
+            ice[el] = ice.get(el, 0.0) + m
+            moved += m
+    keep = [i for i, n in enumerate(names) if not str(n).startswith("F")]
+    return moved, [names[i] for i in keep], [dict(rows[i]) for i in keep]
+
+
 def add_organics(rock, c_fraction=None, formula=None):
     """
         Move part of a rock composition into organic matter: c_fraction of the rock's C,
@@ -299,6 +332,8 @@ class gridCell:
         self.latentHeat=0     # A buffer to store latent heat that must be resolved (J)
         self.latentFreeze=0   # A buffer to store latent heat from freezing (J)
         self.HtoAdd=0         # Extra heat to add (K)
+        self.perplex_ran=False    # Perple_X gave a reaction heat this step (copied cells use it)
+        self.rxn_heat_per_kg=0.0  # that reaction heat (J per kg of the equilibrated system)
         self.energy_terms=_collections.Counter()  # this step's energy changes by process (J; see Planet.energy_log)
         self.doUpdate=0       # Flag to decide whether or not to reequilibrate aqueous component
 
@@ -504,6 +539,7 @@ class gridCell:
 
            returns doUpate: a flag to decide whether eq36 needs to be run on the next iteration or not (decided by whether perplex ran)
         """
+        self.perplex_ran = False  # set when this cell's Perple_X step gives a reaction heat
         # Gets cell type
         ct = self.Celltype
         
@@ -547,7 +583,7 @@ class gridCell:
                 self.doUpdate=0
             #heat+=heat2
             self.energy_terms["latent_freeze"] += heat2
-            self.latentFreeze=heat2
+            self.latentFreeze+=heat2
             #if heat>0:
             #    self.latentHeat=-heat
  
@@ -557,7 +593,7 @@ class gridCell:
             if heat>0:
                 self.Celltype=cellTypes.FLUID
                 self.energy_terms["latent_melt"] -= heat
-                self.latentHeat=heat
+                self.latentHeat+=heat
                 self.lastEquil=0
 
         # Rock cell uses perplex equilibration (a MIXED seafloor cell too: its rock and all of
@@ -579,7 +615,7 @@ class gridCell:
                         self.IceComp[el] = self.IceComp.get(el, 0) + m
                     self.AqComp = {}
                     self.energy_terms["latent_freeze"] += heat2
-                    self.latentFreeze = heat2
+                    self.latentFreeze += heat2
                 T_run = self.aq_run_temperature("rock") if not frozen else None
                 if T_run is not None and self.aq_update_needed():
                     args = (self.reactive_rock(), dict(self.AqComp), self.Press, T_run, WR, name, self.ind, M_Cl)
@@ -589,7 +625,8 @@ class gridCell:
                         aq_jobs.append((self, "rock", aqStep.callAqRockEquil, args))
             if perplex and self.Temp-self.lastEquil>self.TempStep and self.onlyonce:
                 self.onlyonce=True
-                tempRC,tempRPD,tempRP,E,NOT,vols,success=rockEquil(self.RockComp, self.AqComp, self.Press, self.Temp, self.MaxOrgTemp)
+                T_prev = self.lastEquil if self.lastEquil > 0 else None
+                tempRC,tempRPD,tempRP,E,NOT,vols,success,rxn,sysMass=rockEquil(self.RockComp, self.AqComp, self.Press, self.Temp, self.MaxOrgTemp, T_prev)
                 if success:
                     # Perple_X equilibrated the rock plus the pore water (except elements
                     # that stay dissolved); tempRC holds mass fractions of that total.
@@ -603,12 +640,20 @@ class gridCell:
                     self.OrgComp=vols
                     for key in self.RockComp:
                         self.RockComp[key] *= merged
-                    if not self.lastEnthalpy==0:
-                        self.energy_terms["latent_reaction"] -= (E-self.lastEnthalpy)*self.Mass
-                        self.latentHeat+=(E-self.lastEnthalpy)*self.Mass
+                    # Reaction heat since the previous equilibration (rockEquil): endothermic
+                    # heat goes into the latent-heat buffer, to be paid before the temperature
+                    # rises; exothermic heat is added to the cell (HtoAdd). (Before, the
+                    # change of Perple_X's solid enthalpy times the cell's mass was used, which
+                    # also counted the sensible heat of the warming and left out the fluid.)
+                    if rxn is not None:
+                        q = rxn*sysMass
+                        self.energy_terms["latent_reaction"] -= q
+                        self.latentHeat += q
                         if self.latentHeat<0:
-                            self.HtoAdd=-self.latentHeat
+                            self.HtoAdd += -self.latentHeat
                             self.latentHeat=0
+                        self.rxn_heat_per_kg = rxn
+                        self.perplex_ran = True
                     self.lastEnthalpy=E
                     self.lastEquil=self.Temp
                     self.doUpdate=1
@@ -626,7 +671,7 @@ class gridCell:
             if heat>0:
                 self.Celltype=cellTypes.ROCK
                 self.energy_terms["latent_melt"] -= heat
-                self.latentHeat=heat
+                self.latentHeat+=heat
                 self.lastEquil=0
 
         #if self.Celltype==cellTypes.IGNORE:
@@ -1214,6 +1259,16 @@ class Planet:
         self.check_mass_balance(k+1, "after time step %d" % k)
 
 
+    def set_initial_minerals(self, names, rows):
+        """
+           Give every cell's rock this mineral assemblage at the start (from
+           free_water_to_ice), so its density, heat capacity and conductivity come from
+           its minerals
+        """
+        for i in range(self.nr):
+            self.grid[0,i].RockPhases = np.array(names)
+            self.grid[0,i].RockPhaseDat = [dict(r) for r in rows]
+
     def total_energy(self, k):
         """
            Energy of the body at step k for the energy budget (J): gridCell.energy summed
@@ -1490,12 +1545,21 @@ class Planet:
         self.grid[k, i].RockPhases = last_cell.RockPhases
         self.grid[k, i].lastEquil = last_cell.lastEquil
         self.grid[k, i].Porosity = last_cell.Porosity
-        self.grid[k, i].HtoAdd = last_cell.HtoAdd/last_cell.Mass*self.grid[k, i].Mass
-        self.grid[k, i].latentHeat = last_cell.latentHeat/last_cell.Mass*self.grid[k, i].Mass     # check that this doesn't overwrite something
         self.grid[k, i].lastEnthalpy = last_cell.lastEnthalpy
         self.grid[k, i].doUpdate = last_cell.doUpdate
-        # the copied cell takes the grid cell's pending reaction heat per unit mass
-        self.grid[k, i].energy_terms["latent_copied"] += self.grid[k, i].energy() - e0
+        # The copied cell undergoes the grid cell's reactions: when the grid cell's Perple_X
+        # step gave a reaction heat this step, the copied cell gets the same heat per kg of
+        # its own rock and water. (Before, it took the grid cell's whole pending buffers per
+        # unit mass, replacing its own, every step.)
+        c = self.grid[k, i]
+        if last_cell.perplex_ran:
+            m_sys = sum(v for e, v in c.RockComp.items() if e not in rock_bound_elements) + \
+                    sum(v for e, v in c.AqComp.items() if not is_dissolved_only(e))
+            c.latentHeat += last_cell.rxn_heat_per_kg*m_sys
+            if c.latentHeat < 0:
+                c.HtoAdd += -c.latentHeat
+                c.latentHeat = 0
+        c.energy_terms["latent_copied"] += c.energy() - e0
         return True
 
     def releaseLikeGridCell(self, cell, grid_cell):
@@ -2305,14 +2369,20 @@ def molMass2elMass(molDic):
 ######### To be omitted
     
 def callIceEquil(IceDict, waterDict, press, temp):
+    """
+       Melt all of a cell's ice above 273.15 K: its contents are added to the cell's water
+       and the melting heat of its H and O is returned (J). (Before, the ice's amounts
+       replaced the water's, deleting any water and solutes already in the cell, and the
+       heat was computed from the result.)
+    """
     heat = 0
     IceMeltHeat=334*1000 #J/kg
     if temp>273.15:
         if 'O' in IceDict and 'H' in IceDict:
+            heat=(IceDict["O"]+IceDict["H"])*IceMeltHeat
             for i in IceDict:
-                waterDict[i]=IceDict[i]
+                waterDict[i]=waterDict.get(i, 0.0)+IceDict[i]
                 IceDict[i]=0
-            heat=(waterDict["O"]+waterDict["H"])*IceMeltHeat
     return heat
         
 

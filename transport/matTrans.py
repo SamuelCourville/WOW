@@ -302,7 +302,7 @@ class matTrans:
                     tempRI[j]=grid[i].RIComp[j]
             for j in rockCopy[i]:
                 rockM2[i]+=rockCopy[i][j]
-            if rockM2[i]>0:
+            if rockM2[i]>0 or grid[i].Celltype==0:  # undifferentiated rock stays, with its minerals
                 phaseDatCopy[i]=grid[i].RockPhaseDat.copy()
                 phasesCopy[i]=grid[i].RockPhases.copy()
 

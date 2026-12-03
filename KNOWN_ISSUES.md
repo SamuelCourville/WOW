@@ -61,41 +61,34 @@ in EQ3NR (an HCl starting solution) and EQ6 reacts in the N-rich, reduced load. 
 EQ3/6 itself does not react with rock; below 0 °C it is calculated at 0 °C or skipped
 (see "Sub-zero brine chemistry"), and pH2 is fixed at 0 for EQ3.
 
+### EQ6 path failures in the ocean (Demo with initial ice)
+In the Demo with its water starting as ice, EQ6 could not finish the reaction path for 18
+ocean cell-steps at 0 °C (clamped, 190-390 bar, mostly 2.7-3.0 Gyr) and could not start
+once (a rock cell at 400 °C, 1455 bar). These are soft failures: the cell keeps the last
+completed step, or gets no aqueous result that step. Not yet investigated.
+
 ### EQ3NR non-convergence
 29–55 times per full run, EQ3NR's solver diverges (e.g. 36.9 °C, 1064 bar, 1 kb
 database) and the cell gets no aqueous result for that step. The same input converges
 at slightly different temperatures or with the 500 bar database, so a retry (nudge T,
 or neighbouring database) would likely recover a result.
 
-### Latent heat is wrong in three ways (energy is conserved only relative to it)
-The energy budget closes to 1e-10 of radiogenic heat (dfada28), but it takes the latent
-terms as physical, and they are not right (Demo full history, full_V):
-- Perple_X reactions double-count sensible heat. At each re-equilibration the change of
-  Perple_X's solid specific enthalpy, times the whole cell's mass, goes into a buffer that
-  must be paid off before the temperature rises (`gridCell.cell_equilibrate`). That
-  enthalpy change includes the sensible heat of the warming since the last equilibration,
-  already paid through Cp: the median dH/dT of these steps is 1092 J/kg/K, the cell's Cp
-  (1088). The buffers absorbed 2.2e26 J (14% of radiogenic heat; 13% through cells that
-  copy their grid cell's buffer), more than the 1.25e26 J it took to warm the rock cells
-  from their first equilibration to their peak, so rock heats as if its heat capacity were
-  roughly doubled. This makes the temperature plateaus (e.g. 327 K at ~26-90 Myr) and much
-  of the run-to-run sensitivity (a 102 kJ/kg jump instead of 34 when Cl tips the centre's
-  first assemblage). A few steps are real reactions (dH/dT of 6000-8300 J/kg/K at 26 Myr
-  and at 1.0-1.5 Gyr in the core, antigorite breakdown), but even these use the solid
-  enthalpy only (the released water's enthalpy is left out) per kg of solid times the
-  cell's total mass.
-- Cells between Perple_X cells copy their grid cell's whole buffer (per unit mass),
-  replacing their own, rather than the new reaction heat only (`latent_copied`).
-- The primordial ice never pays its latent heat. In the Demo all of the body's water
-  (42% of its mass) starts in the rock composition, not as ice (initial ice 0.1%). Its
-  melting heat, 1.3e26 J (8% of radiogenic heat), is never charged: undifferentiated cells
-  warm from 196 K to 308 K in one step (5.1 -> 11 Myr) with no pause at 273 K
-  (`latent_melt` books 3e23 J).
-Freezing and melting of ocean, ice and the mixed seafloor cell are consistent (334 kJ/kg,
-direct or through buffers). Fixing the above needs: the reaction enthalpy at fixed
-temperature (Perple_X enthalpy change minus Cp dT, with the fluid's enthalpy and a
-consistent mass basis), copying only the new reaction heat, and the primordial water as ice
-(or charging its melting heat when undifferentiated material first passes 273 K).
+### Reaction heat from Perple_X: remaining approximations
+The reaction heat (see Fixed) assumes the assemblage at the previous temperature, with the
+current composition, stands for the cell's previous state (composition changes between
+equilibrations, from water moving or leaching, are not reactions); it takes Perple_X's
+aggregate heat capacity as that of the assemblage with fixed phase amounts, averaged over
+the two temperatures; and heat is only charged when a cell warms by more than `TempStep`
+(15 K) since its last equilibration (cooling never re-equilibrates, so retrograde
+reactions such as rehydration release no heat). Cells between Perple_X cells take their
+grid cell's reaction heat per kg.
+
+### The Demo's composition is too water-rich for Ceres
+With the rock's free water as ice (37% of the mass) and the hydrated rock's minerals, the
+Demo body starts with a radius of 517 km and a mean density of 1,620 kg/m3 (Ceres: ~470 km,
+2,160 kg/m3). The rock (CI-like, 42 wt% H2O-equivalent in all) holds more water than Ceres'
+density allows, or the body needs porosity or denser rock. The starting radius is set from
+the 480 km input and then from the cells' densities.
 
 ### Results are sensitive to Perple_X's numerical noise
 MEEMUM's answer changes at the ~1e-4 level when the last digits of T or P change (its
@@ -177,6 +170,39 @@ checked. `latent_copied` (cells between Perple_X cells inheriting their grid cel
 pending reaction heat per unit mass) is an approximation.
 
 ## Fixed
+
+### Melting ice in a cell that already had water deleted that water
+`callIceEquil` (since the original code) set the cell's water to the ice's amounts
+(`waterDict[i] = IceDict[i]`) instead of adding them, so any water and solutes already in
+the cell were deleted, and the melting heat was computed from the result. It never
+mattered while the Demo's water started in the rock; with the water starting as ice, a
+cell at the melting front held both, and at 465 Myr its melting deleted 3e19 kg of water
+with 9% of the body's N, 3% of its Cl and Na, and 1% of its C (the mass-balance check
+failed every step after). Now the ice is added to the water and only its melting heat is
+charged. The melting and freezing branches also replaced pending latent-heat buffers
+(`latentHeat = heat`, `latentFreeze = heat2`); they now add to them.
+
+### Latent heat: Perple_X reactions, copied buffers, the primordial ice
+Found with the energy budget (568f35a). (1) At each re-equilibration the change of
+Perple_X's solid enthalpy times the cell's mass went into the latent-heat buffer. It
+included the sensible heat of the warming, already paid through Cp (median dH/dT 1092
+J/kg/K against Cp 1088), and left out the released water: the buffers absorbed 14% of all
+radiogenic heat, so rock heated as if its heat capacity were about doubled (the
+temperature plateaus). Now `rockEquil` equilibrates the same composition also at the
+previous temperature and charges q = [h(T) - h(T_prev)] - (c(T_prev) + c(T))/2 (T - T_prev)
+per kg of the equilibrated system, with h and c of the whole assemblage, fluid included:
+typically 1-20 kJ/kg per 15 K step, against 30-35 kJ/kg of sensible heat. (2) Cells between
+Perple_X cells copied their grid cell's whole buffers every step, replacing their own; now
+they get the grid cell's new reaction heat per kg, only in steps where it ran. (3) All of
+the Demo's water (42% of its mass) started in the rock composition, so its melting heat
+(1.3e26 J, 8% of radiogenic heat) was never charged. Now the rock's free water starts as
+ice (`WOW.free_water_to_ice`: Perple_X at 0 °C decides what the minerals hold; 37% of the
+body is ice), and the rock starts with that Perple_X assemblage
+(`Planet.set_initial_minerals`) instead of the "undiff" table entry, which stood for rock
+with all of its water (matTrans.squishRocks no longer drops undifferentiated cells'
+phases). run_case.py `--water-in-rock` restores the old setup. Consequence: 26Al no longer
+melts the interior (warming to 273 K and melting the ice needs ~260 kJ/kg, 26Al gives ~180
+after 4.5 Myr); it melts at ~75 Myr from long-lived isotopes.
 
 ### The conduction scheme was consistent only for equal cell thicknesses
 `ThermalConduction.thermalCondStep` solved kappa (T'' + 2T'/r) with second-derivative
