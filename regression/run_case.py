@@ -239,6 +239,11 @@ def main():
     p.add_argument("--water-in-rock", action="store_true",
                    help="keep all of the Demo's water in the rock composition (the original setup); "
                         "by default the rock's free water starts as ice")
+    p.add_argument("--no-hydrothermal", action="store_true",
+                   help="no hydrothermal heat transport in porous, water-filled rock")
+    p.add_argument("--permeability", type=float, default=None,
+                   help="permeability of porous rock for hydrothermal convection (m^2; default "
+                        "WOW.hydrothermal_params)")
     p.add_argument("--legacy-conduction", action="store_true",
                    help="use the original conduction scheme (consistent only for equal cell thicknesses)")
     p.add_argument("--keep-cell-temperature", action="store_true",
@@ -266,6 +271,9 @@ def main():
     WOW.eq36_leaching = args.leaching
     WOW.move_heat_with_material = not args.keep_cell_temperature
     WOW.conduction_scheme = "legacy" if args.legacy_conduction else "finite_volume"
+    WOW.hydrothermal = not args.no_hydrothermal
+    if args.permeability is not None:
+        WOW.hydrothermal_params["permeability"] = args.permeability
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
                         args.cl_total, args.cl_rock_fraction, args.k_total,
@@ -293,6 +301,8 @@ def main():
                                    for i in range(planet.nr))),
                 "Tmax": float(max(planet.grid[k + 1, i].Temp
                                   for i in range(planet.nr))),
+                "hydro_layers": [[int(a), int(b), float(ra), float(nu)]
+                                 for a, b, ra, nu in getattr(planet, "hydro_layers", [])],
             })
             s = step_log[-1]
             print(f"step {k:5d}  t={s['t_myr']:9.3f} Myr  wall={s['wall_s']:6.1f}s  "

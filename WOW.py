@@ -70,6 +70,35 @@ dissolved_only_elements = {"Cl"}
 # through its rock part only.
 mixed_cell_min_ocean_fraction = 0.1
 
+# Hydrothermal heat transport: convection of pore water in a porous, water-filled rock layer
+# (contiguous rock cells with porosity > 0, liquid pore water and T > 273.15 K, up to the
+# seafloor), parameterized in 1D by multiplying the layer's conductivity by a Nusselt number
+# Nu = max(1, (Ra / Ra_crit)^exponent) with the porous-medium Rayleigh number
+#   Ra = rho_w g alpha_w K H dT / (mu_w kappa_m),  kappa_m = k_rock / (rho_w c_w),
+# H and dT the layer's thickness and the temperature difference across it (to the cell
+# above the layer), water properties at the layer's mean temperature, g at its mid-depth.
+# Energy is conserved (finite-volume conduction); the time step stays set by the material
+# conductivity. permeability (m^2) is a placeholder: published estimates for Ceres and
+# Enceladus span ~1e-16 to 1e-12.
+hydrothermal = True
+hydrothermal_params = {"permeability": 1e-14, "Ra_crit": 4 * 3.141592653589793**2, "exponent": 1.0}
+
+
+def water_viscosity(T):
+    """Dynamic viscosity of liquid water (Pa s), Vogel fit, ~273-600 K"""
+    return 2.414e-5 * 10 ** (247.8 / (max(T, 274.0) - 140.0))
+
+
+# Thermal expansivity of liquid water (1/K) at saturation pressure (IAPWS-95 values)
+_ALPHA_T = (273.15, 277.13, 293.15, 323.15, 373.15, 423.15, 473.15, 523.15, 573.15, 623.15)
+_ALPHA_V = (-6.8e-5, 0.0, 2.07e-4, 4.57e-4, 7.52e-4, 1.02e-3, 1.35e-3, 1.95e-3, 3.3e-3, 7.5e-3)
+
+
+def water_expansivity(T):
+    """Thermal expansivity of liquid water (1/K), interpolated in _ALPHA_T/_ALPHA_V"""
+    return float(np.interp(T, _ALPHA_T, _ALPHA_V))
+
+
 # Heat conduction: "finite_volume" (conservative, any cell thicknesses; see
 # thermal/thermalConduction.py and regression/test_conduction.py) or "legacy" (the original
 # scheme, consistent only for equal cell thicknesses)
@@ -1033,6 +1062,7 @@ class Planet:
         self.extracts=[{}]*maxnt# Array of dictionaries to store extracted fluid at each time step
         self.energy_step=_collections.Counter()  # energy budget terms of the current step (J)
         self.energy_log=[]                       # energy budget of every step (see timeStep)
+        self.hydro_layers=[]                     # this step's hydrothermal layers (bottom, top, Ra, Nu)
         self.kTable= LookupProps.loadk()
         self.rhoTable=LookupProps.loadrho()
         self.cpTable=LookupProps.loadcp()
@@ -1274,6 +1304,48 @@ class Planet:
             self.grid[0,i].RockPhases = np.array(names)
             self.grid[0,i].RockPhaseDat = [dict(r) for r in rows]
 
+    def hydrothermal_conductivity(self, k, Tcond):
+        """
+           Conductivities for this step's conduction with hydrothermal convection: each
+           porous, water-filled rock layer's cells get Nu times their conductivity (see
+           hydrothermal_params). Records each layer's (bottom cell, top cell, Ra, Nu) in
+           self.hydro_layers.
+        """
+        K = np.array(Tcond, dtype=float)
+        self.hydro_layers = []
+        n = self.nr
+        cells = [self.grid[k,i] for i in range(n)]
+        wet = [c.Celltype == cellTypes.ROCK and c.Porosity > 0 and c.Temp > 273.15
+               and c.getWaterMass() > 0 for c in cells]
+        M_in = np.cumsum([c.Mass for c in cells])      # mass inside each cell's top
+        p = hydrothermal_params
+        i = 0
+        while i < n - 1:
+            if not wet[i]:
+                i += 1
+                continue
+            a = i
+            while i + 1 < n - 1 and wet[i + 1]:
+                i += 1
+            b = i
+            i += 1
+            H = cells[b].Top - cells[a].Bot
+            dT = cells[a].Temp - cells[b + 1].Temp
+            if H <= 0 or dT <= 0:
+                self.hydro_layers.append((a, b, 0.0, 1.0))
+                continue
+            Tm = 0.5 * (cells[a].Temp + cells[b + 1].Temp)
+            r_mid = 0.5 * (cells[a].Bot + cells[b].Top)
+            mid = a + int(np.searchsorted([c.Top for c in cells[a:b+1]], r_mid))
+            g = 6.674e-11 * M_in[min(mid, b)] / r_mid**2
+            k_rock = float(np.mean(Tcond[a:b+1]))
+            kappa_m = k_rock / (1000.0 * 4200.0)
+            Ra = 1000.0 * g * water_expansivity(Tm) * p["permeability"] * H * dT / (water_viscosity(Tm) * kappa_m)
+            Nu = max(1.0, (Ra / p["Ra_crit"]) ** p["exponent"]) if Ra > 0 else 1.0
+            K[a:b+1] *= Nu
+            self.hydro_layers.append((a, b, Ra, Nu))
+        return K
+
     def total_energy(self, k):
         """
            Energy of the body at step k for the energy budget (J): gridCell.energy summed
@@ -1345,7 +1417,8 @@ class Planet:
         else:
             dtime = ThermalConduction.timeStep(Cp, Tcond, rho, Rs, self.times[k])
             Tops = np.array([self.grid[k,i].Top for i in range(n)])
-            temp2 = ThermalConduction.finiteVolumeStep(temp, Cp, Tcond, M, Rs, Tops, dtime)
+            K_eff = self.hydrothermal_conductivity(k, Tcond) if hydrothermal else Tcond
+            temp2 = ThermalConduction.finiteVolumeStep(temp, Cp, K_eff, M, Rs, Tops, dtime)
             F_surf = ThermalConduction.last_surface_heat
 
         # Energy budget: the conduction step's own change against the heat it sent to the
