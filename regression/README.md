@@ -13,7 +13,7 @@ starting in the rock (5bf45c4), and EQ3/6 run at 0 °C (08051f1) for water betwe
 (previously skipped; this changes only aqueous outputs in this case), pore water kept out of
 the rock in cells between Perple_X cells and a mixed seafloor cell (34182df), and complete
 freezing of an ocean cell without fake ice (3538eb3), and the ocean cap conserving energy
-(b8cc053). Regenerated Dec 2026 after
+(b8cc053), and heat moving with material (f919308). Regenerated Dec 2026 after
 review of full-history comparisons. Earlier references are in git history:
 pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine
 at 621a783, radioisotopes at bd6d885. It is:
