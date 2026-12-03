@@ -70,6 +70,10 @@ dissolved_only_elements = {"Cl"}
 # through its rock part only.
 mixed_cell_min_ocean_fraction = 0.1
 
+# Physical terms of the energy budget (Planet.energy_log); all other terms are residuals
+ENERGY_PHYSICAL_TERMS = ("radiogenic", "latent_reaction", "latent_melt", "latent_freeze",
+                         "latent_copied", "surface_conduction", "surface_ocean_cap")
+
 # Exchange between pore water and the ocean: each step, every cell's pore water swaps a
 # fraction 1 - exp(-dt / tau) of itself with the ocean (tau in years). 0 = all water in
 # the body is mixed to one composition every step (the original behaviour).
@@ -283,6 +287,7 @@ class gridCell:
         self.latentHeat=0     # A buffer to store latent heat that must be resolved (J)
         self.latentFreeze=0   # A buffer to store latent heat from freezing (J)
         self.HtoAdd=0         # Extra heat to add (K)
+        self.energy_terms=_collections.Counter()  # this step's energy changes by process (J; see Planet.energy_log)
         self.doUpdate=0       # Flag to decide whether or not to reequilibrate aqueous component
 
         self.onlyonce = True
@@ -298,6 +303,14 @@ class gridCell:
         for i in self.RIComp:
             self.RIComp[i]=Decay.calcDecayFrac(i,self.RIComp[i],dtime)
         
+    def energy(self):
+        """
+           The cell's energy for the energy budget (J): sensible heat M*Cp*T, minus heat still
+           owed to pending reactions or melting (latentHeat), plus heat still to be released
+           by freezing (latentFreeze) or added from exothermic reactions (HtoAdd)
+        """
+        return self.Mass*self.Cp*self.Temp - self.latentHeat + self.latentFreeze + self.HtoAdd
+
     def cell_heat(self,dtime):
         """
            Calculates the heat produced from decaying radioactive isotopes over the time interval, dtime. Updates the temperature of the cell.
@@ -305,6 +318,7 @@ class gridCell:
         DT = 0   # change in temperature
         for i in self.RIComp:
             DT = DT + Decay.calcHeatProd(i, self.RIComp[i], self.Cp, dtime)
+        self.energy_terms["radiogenic"] += DT*self.Mass*self.Cp
 
         # applies heat to the latent heat deficit buffer first, then changes the cell temperature if not zero.
         if self.latentHeat>0:
@@ -498,6 +512,7 @@ class gridCell:
                 self.IceComp = newIceComp
                 self.AqComp = iceImp
                 iceImp={}
+                self.energy_terms["latent_freeze"] += (newTemp-self.Temp)*self.Mass*self.Cp
                 self.Temp=newTemp
             if frozen:
                 self.IceComp=newIceComp
@@ -519,6 +534,7 @@ class gridCell:
                 heat+=0 #addH
                 self.doUpdate=0
             #heat+=heat2
+            self.energy_terms["latent_freeze"] += heat2
             self.latentFreeze=heat2
             #if heat>0:
             #    self.latentHeat=-heat
@@ -528,6 +544,7 @@ class gridCell:
             heat=callIceEquil(self.IceComp, self.AqComp, self.Press, self.Temp)
             if heat>0:
                 self.Celltype=cellTypes.FLUID
+                self.energy_terms["latent_melt"] -= heat
                 self.latentHeat=heat
                 self.lastEquil=0
 
@@ -549,6 +566,7 @@ class gridCell:
                     for el, m in self.AqComp.items():
                         self.IceComp[el] = self.IceComp.get(el, 0) + m
                     self.AqComp = {}
+                    self.energy_terms["latent_freeze"] += heat2
                     self.latentFreeze = heat2
                 T_run = self.aq_run_temperature("rock") if not frozen else None
                 if T_run is not None and self.aq_update_needed():
@@ -574,6 +592,7 @@ class gridCell:
                     for key in self.RockComp:
                         self.RockComp[key] *= merged
                     if not self.lastEnthalpy==0:
+                        self.energy_terms["latent_reaction"] -= (E-self.lastEnthalpy)*self.Mass
                         self.latentHeat+=(E-self.lastEnthalpy)*self.Mass
                         if self.latentHeat<0:
                             self.HtoAdd=-self.latentHeat
@@ -594,6 +613,7 @@ class gridCell:
             heat=callIceEquil(self.IceComp, self.AqComp, self.Press, self.Temp)
             if heat>0:
                 self.Celltype=cellTypes.ROCK
+                self.energy_terms["latent_melt"] -= heat
                 self.latentHeat=heat
                 self.lastEquil=0
 
@@ -608,6 +628,15 @@ class gridCell:
            Updates the physical and thermal properties of the cell, to be done after an equilibration step.
         """
         if True: #self.doUpdate:
+            # energy budget: split the change of M*Cp*T from this Cp update into the part
+            # from the cell's change of composition (Cp at its previous temperature) and
+            # the part from Cp's temperature dependence (an artifact of measuring energy as
+            # M*Cp*T rather than M*integral(Cp dT))
+            Cp_old = self.Cp
+            T_prev = getattr(self, "T_lastprop", None)
+            Cp_prevT = None
+            if T_prev is not None:
+                Cp_prevT = LookupProps.calcHeatCap(cps,crossRef,self.Press,T_prev,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.TCond=LookupProps.calcThermalCond(ks,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Cp= LookupProps.calcHeatCap(cps,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Dens=LookupProps.calcDens(rhos,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
@@ -630,6 +659,11 @@ class gridCell:
                 diagnostics.warn("extreme_cp", f"heat capacity {self.Cp:.0f} J/kg/K > 5000", cell=self.ind)
 
             #self.Vol=self.Mass/self.Dens
+        if Cp_prevT is not None and Cp_prevT == Cp_prevT:
+            self.cp_split = (self.Mass*self.Temp*(Cp_prevT-Cp_old), self.Mass*self.Temp*(self.Cp-Cp_prevT))
+        else:
+            self.cp_split = (self.Mass*self.Temp*(self.Cp-Cp_old), 0.0)
+        self.T_lastprop = self.Temp
         if self.HtoAdd>0:
             self.Temp+=self.HtoAdd/self.Cp/self.Mass
             self.HtoAdd=0
@@ -663,6 +697,7 @@ class gridCell:
                     self.IceComp[el] = self.IceComp.get(el, 0.0) + self.AqComp.pop(el)
                 self.AqComp = {e: v for e, v in self.AqComp.items() if v != 0}
             self.Temp += m * L / C
+            self.energy_terms["latent_freeze"] += m * L
             return m
         ice = self.IceComp.get("H", 0.0) + self.IceComp.get("O", 0.0)
         if self.Temp > fp and ice > 0:
@@ -675,6 +710,7 @@ class gridCell:
             if f >= 1.0:
                 self.IceComp = {}
             self.Temp -= m * L / C
+            self.energy_terms["latent_melt"] -= m * L
             return -m
         return 0.0
 
@@ -734,6 +770,8 @@ class gridCell:
               OldCell: the previous cell to be copied
         """
         self.Time=time
+        self.energy_terms=_collections.Counter()
+        self.T_lastprop=getattr(OldCell, "T_lastprop", None)
         self.ind=OldCell.ind
         self.Temp=OldCell.Temp
         self.MaxOrgTemp=OldCell.MaxOrgTemp
@@ -946,6 +984,8 @@ class Planet:
         self.TempStep=Tstep     # How many degrees K does a cell have to change before instructing the cell to reequilibrate.
         self.eq36=0             # Flag to decide whether or not to do an ocean equilibration step.
         self.extracts=[{}]*maxnt# Array of dictionaries to store extracted fluid at each time step
+        self.energy_step=_collections.Counter()  # energy budget terms of the current step (J)
+        self.energy_log=[]                       # energy budget of every step (see timeStep)
         self.kTable= LookupProps.loadk()
         self.rhoTable=LookupProps.loadrho()
         self.cpTable=LookupProps.loadcp()
@@ -962,6 +1002,14 @@ class Planet:
         Yeq36=self.eq36  # Flag to determine whether or not to call EQ36 for aqueous equilibration on this time step 
         self.eq36=0      # Reset internal EQ36 flag
         
+        # Energy budget of this step (J; the fixed-temperature surface cell is excluded).
+        # Physical terms: radiogenic heat, reaction and phase-change heat (latent_*), and
+        # heat to the surface; residual_* terms are energy the model's own operations gain
+        # (+) or lose (-): latent-heat buffers overwritten, material moved without its
+        # heat or with a changed Cp, the conduction scheme, and the ocean cap.
+        self.energy_step = _collections.Counter()
+        E0 = self.total_energy(k)
+
         if k%1000==0:     # Print a statement every 10 time steps so the user can be sure the program is running.
             print("Step "+str(k)+" out of "+str(self.nt))
         #self.check_mass_balance(k,"function start")
@@ -1067,6 +1115,10 @@ class Planet:
         #self.check_mass_balance(k, "after copy rock")
 
 
+        E_A = self.total_energy(k)
+        terms_A = self.cell_energy_terms(k)
+        self.energy_step["residual_equilibrate"] += E_A - E0 - sum(terms_A.values())
+
         #### TRANSPORT MATERIAL
         self.extracts[k]=dict() 
         # Extract fluid generated by the Perplex equilibration, and then update the properties of the cell
@@ -1114,9 +1166,22 @@ class Planet:
                 self.grid[k, i].reclassify()
 
         #self.check_mass_balance(k, "after update props")
+        E_B = self.total_energy(k)
+        comp = sum(self.grid[k,i].cp_split[0] for i in range(self.nr-1))
+        temp_dep = sum(self.grid[k,i].cp_split[1] for i in range(self.nr-1))
+        self.energy_step["residual_cp_composition"] += comp
+        self.energy_step["residual_cp_temperature"] += temp_dep
+        self.energy_step["residual_transport_other"] += E_B - E_A - comp - temp_dep
         #### TRANSFER HEAT
         # Do a thermal heat conduction step
         self.transferHeat(k)
+        E_C = self.total_energy(k)
+        terms = self.cell_energy_terms(k)
+        accounted = sum(terms.values()) - sum(terms_A.values()) + sum(
+            v for key, v in self.energy_step.items()
+            if key in ("surface_conduction", "surface_ocean_cap", "residual_conduction", "residual_ocean_cap",
+                       "residual_ocean_cap_overwritten"))
+        self.energy_step["residual_heat_other"] += E_C - E_B - accounted
 
         #### UPDATE BULK PROPERTIES
         # Update the bulk properties of the full grid
@@ -1131,14 +1196,44 @@ class Planet:
             for i in range(self.nr):
                 self.set_tied_isotopes(self.grid[k,i], self.times[k])
 
+        E_D = self.total_energy(k)
+        self.energy_step["residual_mass_update"] += E_D - E_C
+
         # Copy cells into next time step
         for i in range(0,self.nr):
             if self.grid[k+1,i] is None:
                 self.grid[k+1,i] = gridCell()
             self.grid[k+1,i].copy_cell(self.grid[k,i],self.times[k+1])
 
+        E_next = self.total_energy(k+1)
+        self.energy_step["residual_copy"] += E_next - E_D
+        entry = dict(terms)
+        entry.update(self.energy_step)
+        entry["E_start"], entry["E_end"] = E0, E_next
+        physical = sum(v for key, v in entry.items() if key in ENERGY_PHYSICAL_TERMS)
+        entry["residual_total"] = E_next - E0 - physical
+        self.energy_log.append(entry)
+
         self.check_mass_balance(k+1, "after time step %d" % k)
 
+
+    def total_energy(self, k):
+        """
+           Energy of the body at step k for the energy budget (J): gridCell.energy summed
+           over all cells but the fixed-temperature surface cell
+        """
+        return sum(self.grid[k,i].energy() for i in range(self.nr-1))
+
+    def cell_energy_terms(self, k):
+        """
+           The cells' energy terms recorded so far this step (gridCell.energy_terms), summed
+           in cell order (surface cell excluded)
+        """
+        out = _collections.Counter()
+        for i in range(self.nr-1):
+            for key, v in self.grid[k,i].energy_terms.items():
+                out[key] += v
+        return out
 
     def run_aq_jobs(self, jobs):
         """
@@ -1181,12 +1276,29 @@ class Planet:
         
         # Do a thermal conduction step and calculate the time step
         temp2, dtime = ThermalConduction.thermalCondStep(temp,Cp,Tcond,rho,Rs,k,self.times[k])
+
+        # Energy budget: heat conducted into the fixed surface cell (finite-volume flux
+        # across its lower boundary, time-centred), and the conduction step's own change
+        n = self.nr
+        M = np.array([self.grid[k,i].Mass for i in range(n)])
+        top, bot = self.grid[k,n-2], self.grid[k,n-1]
+        dist = 0.5*(top.Top-top.Bot) + 0.5*(bot.Top-bot.Bot)
+        T_mid = 0.5*(temp[n-2]+temp2[n-2])
+        F_surf = 4*np.pi*bot.Bot**2 * 0.5*(Tcond[n-2]+Tcond[n-1]) * (T_mid-temp[n-1]) / dist * dtime
+        dE_cond = float(np.sum((M*Cp*(temp2-temp))[:n-1]))
+        self.energy_step["surface_conduction"] -= F_surf
+        self.energy_step["residual_conduction"] += dE_cond + F_surf
         
         # determine how to distribute the temperature change from thermal conduction to account for latent heat.
         # This is not a good way to do it and should be fixed in the future. Currently, if heat is moved into a cell, the heat is first used 
         # to take away heat in the latent heat buffer.
         self.times=np.append(self.times,self.times[k]+dtime)
+        cap_received = np.zeros(self.nr)  # ocean-cap heat added to each cell this loop (K)
         for i in range(0,self.nr):
+            if cap_received[i] != 0 and i < self.nr-1:
+                # its temperature is reset from the conduction result below, which
+                # overwrites the heat the ocean cap sent up from the cell below
+                self.energy_step["residual_ocean_cap_overwritten"] -= cap_received[i]*self.grid[k,i].Mass*self.grid[k,i].Cp
             dT=temp2[i]-self.grid[k,i].Temp
             latentT=(self.grid[k,i].latentHeat/self.grid[k,i].Mass/self.grid[k,i].Cp)
             latentF = (self.grid[k, i].latentFreeze / self.grid[k, i].Mass / self.grid[k, i].Cp)
@@ -1226,8 +1338,15 @@ class Planet:
             # ocean), are held at the ocean's temperature: heat above 273.15 K goes upward
             if self.grid[k,i].Celltype in (cellTypes.FLUID, cellTypes.MIXED) and self.grid[k,i].Temp>273.15:
                 lostH=self.grid[k,i].Temp-273.15
+                removed = lostH*self.grid[k,i].Mass*self.grid[k,i].Cp
+                if i+1 < self.nr-1:
+                    added = lostH*self.grid[k,i+1].Mass*self.grid[k,i+1].Cp
+                    self.energy_step["residual_ocean_cap"] += added - removed
+                elif i+1 == self.nr-1:
+                    self.energy_step["surface_ocean_cap"] -= removed
                 if i+1 < self.nr:
                     self.grid[k,i+1].Temp+=lostH # Send heat upwards
+                    cap_received[i+1] += lostH
                 # (the top cell is the fixed-temperature surface: excess heat is lost)
                 self.grid[k, i].Temp=273.15
     
@@ -1279,6 +1398,7 @@ class Planet:
         if self.grid[k, i].Celltype not in (cellTypes.ROCK, cellTypes.MIXED):
             return False
 
+        e0 = self.grid[k, i].energy()
         self.grid[k, i].RockPhaseDat = last_cell.RockPhaseDat.copy()
         self.grid[k, i].RockPhases = last_cell.RockPhases
         self.grid[k, i].lastEquil = last_cell.lastEquil
@@ -1287,6 +1407,8 @@ class Planet:
         self.grid[k, i].latentHeat = last_cell.latentHeat/last_cell.Mass*self.grid[k, i].Mass     # check that this doesn't overwrite something
         self.grid[k, i].lastEnthalpy = last_cell.lastEnthalpy
         self.grid[k, i].doUpdate = last_cell.doUpdate
+        # the copied cell takes the grid cell's pending reaction heat per unit mass
+        self.grid[k, i].energy_terms["latent_copied"] += self.grid[k, i].energy() - e0
         return True
 
     def releaseLikeGridCell(self, cell, grid_cell):

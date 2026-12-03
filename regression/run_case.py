@@ -183,6 +183,14 @@ def save(planet, nrows, out, meta):
                                          for j in range(nrows)])
     meta["eq36_triggers"] = dict(WOW.eq36_trigger_counts)
     meta["eq36_skips"] = dict(WOW.eq36_skip_counts)
+    # energy budget of every step (J; Planet.energy_log): arrays energy_<term> (one value
+    # per completed step) and cumulative totals
+    log = planet.energy_log[:nrows - 1]
+    keys = sorted({key for e in log for key in e})
+    for key in keys:
+        arrs["energy_" + key] = np.array([e.get(key, 0.0) for e in log])
+    meta["energy_totals"] = {key: float(sum(e.get(key, 0.0) for e in log))
+                             for key in keys if key not in ("E_start", "E_end")}
     meta["mass_balance_max_drift"] = {
         e: float(np.max(np.abs(arrs["element_" + e] - arrs["element_" + e][0]))
                  / max(abs(arrs["element_" + e][0]), 1e-300)) for e in els}
@@ -292,6 +300,13 @@ def main():
     print(f"{status}: {k} steps, {meta['wall_total_s']:.0f} s. Saved to {args.out}")
     if meta["diagnostics"]["counts"]:
         print("soft failures:", meta["diagnostics"]["counts"])
+    tot = meta.get("energy_totals", {})
+    if tot:
+        rad = tot.get("radiogenic", 0.0)
+        print("energy budget (J, cumulative; residuals relative to radiogenic heat):")
+        for key in sorted(tot, key=lambda x: (not x.startswith("residual"), x)):
+            rel = f"  ({tot[key] / rad:+.2%})" if rad else ""
+            print(f"   {key:22s} {tot[key]: .4e}{rel}")
     if WOW.eq36_skip_counts:
         print("EQ3/6 temperature clamped or skipped (cell-steps):", dict(WOW.eq36_skip_counts))
     sys.exit(0 if status == "ok" else 1)
