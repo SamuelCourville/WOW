@@ -61,12 +61,6 @@ in EQ3NR (an HCl starting solution) and EQ6 reacts in the N-rich, reduced load. 
 EQ3/6 itself does not react with rock; below 0 °C it is calculated at 0 °C or skipped
 (see "Sub-zero brine chemistry"), and pH2 is fixed at 0 for EQ3.
 
-### EQ6 path failures in the ocean (Demo with initial ice)
-In the Demo with its water starting as ice, EQ6 could not finish the reaction path for 18
-ocean cell-steps at 0 °C (clamped, 190-390 bar, mostly 2.7-3.0 Gyr) and could not start
-once (a rock cell at 400 °C, 1455 bar). These are soft failures: the cell keeps the last
-completed step, or gets no aqueous result that step. Not yet investigated.
-
 ### EQ3NR non-convergence
 29–55 times per full run, EQ3NR's solver diverges (e.g. 36.9 °C, 1064 bar, 1 kb
 database) and the cell gets no aqueous result for that step. The same input converges
@@ -170,6 +164,21 @@ checked. `latent_copied` (cells between Perple_X cells inheriting their grid cel
 pending reaction heat per unit mass) is an approximation.
 
 ## Fixed
+
+### A failed EQ6 run left an ocean cell acidic for 1.45 Gyr
+When EQ6 could not finish its reaction path, WOW kept the last completed step. In the Demo
+with initial ice, one ocean-cell EQ6 run at ~1.65 Gyr failed at its first step, so the
+kept result was EQ3NR's unreacted starting solution (only H+ and Cl-, pH 1.6, although the
+water held 0.8 mol/kg N and 1.1 mol/kg C); its temperature and water then changed too
+little to retrigger EQ3/6, and the cell kept that result until 3.1 Gyr (20% of all ocean
+cell-steps had pH < 6). Rerun, the same water gives pH 8.8. Now an EQ6 path failure gives
+no result, like an EQ3NR failure, and any cell without a result is recalculated at the next
+step (`gridCell.apply_aq_result` clears it instead of counting it as completed). Retrying
+showed the failures were persistent: ocean cells 41-44 failed every step from 2.7 Gyr
+(4,100 cell-steps) with "critical redox instability", because the NH3 redox seed was never
+added: `seed_redox` took its H from the EQ6 reactant only, and water whose H is all in H2O
+(ocean water from melted ice) has none. The seed now takes missing H from the solvent
+water (its O goes to the reactant; every element is conserved).
 
 ### Melting ice in a cell that already had water deleted that water
 `callIceEquil` (since the original code) set the cell's water to the ice's amounts

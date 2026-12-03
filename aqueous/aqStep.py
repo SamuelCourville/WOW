@@ -293,12 +293,23 @@ REDOX_SEED_MOLAL = 1e-6
 def seed_redox(moles, ni):
     '''
         Move up to REDOX_SEED_MOLAL of N (with 3 H each) from the EQ6 reactant `moles`
-        (mol per kg of solvent; modified in place) into the EQ3NR starting solution as NH3(aq)
+        (mol per kg of solvent; modified in place) into the EQ3NR starting solution as
+        NH3(aq). The H comes from the reactant; if it has too little (water whose H is all
+        in H2O), the rest comes from the solvent water, and the O that water held goes into
+        the reactant (1.5 O per 3 H). Every element is conserved; the solvent's 1 kg is
+        short by at most 1.5e-6 mol of H2O (27 micrograms). (Before, a reactant without free
+        H got no seed, and EQ6 failed with "critical redox instability": 4,100 ocean
+        cell-steps in the Demo with its water starting as ice.)
     '''
-    n = min(REDOX_SEED_MOLAL, moles.get("N", 0.0), moles.get("H", 0.0) / 3)
+    n = min(REDOX_SEED_MOLAL, moles.get("N", 0.0))
     if n > 0:
+        h_reactant = min(3 * n, max(moles.get("H", 0.0), 0.0))
         moles["N"] -= n
-        moles["H"] -= 3 * n
+        if h_reactant > 0:
+            moles["H"] -= h_reactant
+        h_water = 3 * n - h_reactant
+        if h_water > 0:
+            moles["O"] = moles.get("O", 0.0) + h_water / 2
         setBasisMolality("NH3(aq)", n, ni)
     return n
 

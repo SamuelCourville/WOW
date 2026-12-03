@@ -386,6 +386,11 @@ class gridCell:
             newpH, newpH2, newMin, newAq, newAct, newGas, addH = result
         else:
             newAq, newAct, newpH, newpH2, newGas, newMin, dissolved = result
+        if not newAq:
+            # no result (EQ3NR or EQ6 failed, or no water): clear the old one and calculate
+            # again at the next step, rather than counting this as a completed calculation
+            self.clear_aq_result()
+            return
         self.AqSpec = newAq
         self.AqAct = newAct
         self.pH = newpH

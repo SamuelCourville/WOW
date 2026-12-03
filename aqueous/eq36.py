@@ -490,12 +490,21 @@ def _check_eq3(eqfile, P, temp):
 
 
 def _check_eq6(eqfile, P, temp):
+    '''
+        True if EQ6 finished its reaction path. If it could not, records a warning and
+        returns False: the cell gets no aqueous result this step and is recalculated at the
+        next one. (Before, the last completed step was kept; when EQ6 failed at its first
+        step that was the unreacted starting solution, e.g. an HCl solution at pH 1.6,
+        which then stayed in an ocean cell for 1.45 Gyr because nothing retriggered it.)
+    '''
     with open(eqFileLoc + eqfile + ".6o", errors="replace") as f:
         text = f.read()
     if "Reaction path tracing has failed" in text:
         warn("eq6_path_failed",
-             "EQ6 could not finish the reaction path; results are from the last completed step",
+             "EQ6 could not finish the reaction path; this cell gets no aqueous results this step",
              cell=eqfile, T_C=round(temp, 2), P_bar=round(P, 1))
+        return False
+    return True
 
 
 def executeEQ6(tempK,Pa,name,ind):
@@ -526,9 +535,9 @@ def executeEQ6(tempK,Pa,name,ind):
 def runModel(tempK,Ppascal,name,ind):
     '''
         Run EQ3NR and then EQ6 for one grid cell.
-        Returns True on success, False if EQ3NR did not converge (EQ6 is then not run).
-        Raises ExternalToolError if either program fails otherwise; records a warning
-        if EQ6 could not complete its reaction path.
+        Returns True on success, False if EQ3NR did not converge, EQ6 could not start, or
+        EQ6 could not complete its reaction path (each recorded as a warning).
+        Raises ExternalToolError if either program fails otherwise.
     '''
     P = Ppascal*10**-5 # convert to bars
     temp=tempK-273.15
@@ -564,8 +573,7 @@ def runModel(tempK,Ppascal,name,ind):
     moveFile(eqfile+".6o",modDir,eqFileLoc, required=True)
     for ext in (".6tx", ".6t", ".6p", ".6bb", ".6ba", ".6ib"):
         moveFile(eqfile+ext,modDir,eqFileLoc)
-    _check_eq6(eqfile, P, temp)
-    return True
+    return _check_eq6(eqfile, P, temp)
 
 def updateAQ(H2,Cl, dir):
     '''
