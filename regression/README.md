@@ -13,12 +13,13 @@ starting in the rock (5bf45c4), and EQ3/6 run at 0 °C (08051f1) for water betwe
 (previously skipped; this changes only aqueous outputs in this case), pore water kept out of
 the rock in cells between Perple_X cells and a mixed seafloor cell (34182df), and complete
 freezing of an ocean cell without fake ice (3538eb3), and the ocean cap conserving energy
-(b8cc053), heat moving with material (f919308), and finite-volume conduction (dfada28). Regenerated Dec 2026 after
+(b8cc053), heat moving with material (f919308), finite-volume conduction (dfada28), the Demo's free water starting as ice with reaction heat at
+fixed composition (a1ee91a), and EQ6 failures retried with the redox seed fixed (defc102). Regenerated Dec 2026 after
 review of full-history comparisons. Earlier references are in git history:
 pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine
 at 621a783, radioisotopes at bd6d885. It is:
 the Demo.ipynb configuration (CI-like Ceres, nr=50, PressStep=10, TempStep=15 K,
-start 4.5 Myr) run for 200 time steps (to ~170 Myr). Any change that is not meant
+start 4.5 Myr) run for 200 time steps. Any change that is not meant
 to alter results must reproduce it exactly; changes that do alter results should
 be explained against it.
 
