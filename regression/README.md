@@ -2,13 +2,14 @@
 
 `reference/demo50_200/` is the behavior of the current code: native MEEMUM 6.9.0, the
 corrected rock heat capacity, conductivity and density (1da0e0c), and chlorine tracked
-as an element (9e50cb2; 698 ppm of the body, 90% in the rock), K tracked with 40K
+as an element (9e50cb2; 698 ppm of the body, now all in the rock), K tracked with 40K
 following it (d5d9748), every radioisotope tied to its parent element, U and Th in the
 rock, and no dilution factor (72627d1), per-cell EQ3/6 triggers and database temperature
 limits with leaching off (5f4106e), inert organic matter in the rock (865c10e), and the
 Demo rock's N set to the Ceres paper's CI value, 0.271 wt%, and the NH3 redox seed for EQ3/6 (fixes the
 EQ6 "critical redox instability" failures), and the looser EQ3/6 trigger with the
-leaching ledger code (3db71b7; leaching off). Regenerated Dec 2026 after
+leaching ledger code (3db71b7), and water-rock leaching on by default with W:R = 1 and all Cl
+starting in the rock (5bf45c4). Regenerated Dec 2026 after
 review of full-history comparisons. Earlier references are in git history:
 pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine
 at 621a783, radioisotopes at bd6d885. It is:

@@ -43,11 +43,13 @@ EQ3/6 is skipped above the temperature limit of the database selected by pressur
 below 0.5 kbar, 600 °C below 1.5 kbar, 900 °C below 2.5 kbar, 1000 °C above), so there is no
 aqueous chemistry or leaching in hotter cells.
 
-### Ocean chemistry: no cations, and EQ3 starts from HCl
-The fluid Perple_X releases carries H, O, N (and a little C), but no cations, so with
-leaching off the ocean's Cl- is balanced by H+ in EQ3NR (an HCl starting solution); EQ6
-then reacts in the N-rich, reduced load and ends alkaline (pH ~9-12, NH3-rich). Ocean
-EQ3/6 is skipped below 263 K (`aqStep.callAqEquil`) and pH2 is fixed at 0 for EQ3.
+### Ocean chemistry: cations only from leaching
+The fluid Perple_X releases carries H, O, N (and a little C), but no cations. With leaching
+(default) the ocean gets them from pore water that reacted with rock (Demo today: Na 0.48,
+Cl 0.07, N 15 mol/kg; pH ~10, NH3-rich). With `--no-leaching` its Cl- is balanced by H+
+in EQ3NR (an HCl starting solution) and EQ6 reacts in the N-rich, reduced load. Ocean
+EQ3/6 itself does not react with rock; it is skipped below 263 K (`aqStep.callAqEquil`)
+and pH2 is fixed at 0 for EQ3.
 
 ### EQ3NR non-convergence
 29–55 times per full run, EQ3NR's solver diverges (e.g. 36.9 °C, 1064 bar, 1 kb
