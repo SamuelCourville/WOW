@@ -1179,8 +1179,7 @@ class Planet:
         terms = self.cell_energy_terms(k)
         accounted = sum(terms.values()) - sum(terms_A.values()) + sum(
             v for key, v in self.energy_step.items()
-            if key in ("surface_conduction", "surface_ocean_cap", "residual_conduction", "residual_ocean_cap",
-                       "residual_ocean_cap_overwritten"))
+            if key in ("surface_conduction", "surface_ocean_cap", "residual_conduction"))
         self.energy_step["residual_heat_other"] += E_C - E_B - accounted
 
         #### UPDATE BULK PROPERTIES
@@ -1293,12 +1292,7 @@ class Planet:
         # This is not a good way to do it and should be fixed in the future. Currently, if heat is moved into a cell, the heat is first used 
         # to take away heat in the latent heat buffer.
         self.times=np.append(self.times,self.times[k]+dtime)
-        cap_received = np.zeros(self.nr)  # ocean-cap heat added to each cell this loop (K)
         for i in range(0,self.nr):
-            if cap_received[i] != 0 and i < self.nr-1:
-                # its temperature is reset from the conduction result below, which
-                # overwrites the heat the ocean cap sent up from the cell below
-                self.energy_step["residual_ocean_cap_overwritten"] -= cap_received[i]*self.grid[k,i].Mass*self.grid[k,i].Cp
             dT=temp2[i]-self.grid[k,i].Temp
             latentT=(self.grid[k,i].latentHeat/self.grid[k,i].Mass/self.grid[k,i].Cp)
             latentF = (self.grid[k, i].latentFreeze / self.grid[k, i].Mass / self.grid[k, i].Cp)
@@ -1334,23 +1328,26 @@ class Planet:
             # the MIXED seafloor cell freezes or melts partially at its freezing point
             if self.grid[k,i].Celltype==cellTypes.MIXED:
                 self.grid[k,i].mixed_phase_change()
-            # ocean cells, and the MIXED seafloor cell (its ocean part convects with the
-            # ocean), are held at the ocean's temperature: heat above 273.15 K goes upward
-            if self.grid[k,i].Celltype in (cellTypes.FLUID, cellTypes.MIXED) and self.grid[k,i].Temp>273.15:
-                lostH=self.grid[k,i].Temp-273.15
-                removed = lostH*self.grid[k,i].Mass*self.grid[k,i].Cp
+
+        # Ocean cap: ocean cells, and the MIXED seafloor cell (its ocean part convects with
+        # the ocean), are held at the ocean's temperature. Their heat above 273.15 K goes to
+        # the cell above as energy (M*Cp*dT), from the bottom up, so it can pass through
+        # the ocean to the base of the ice shell; heat reaching the fixed-temperature
+        # surface cell is lost. (This runs after all cells have taken their conduction
+        # step: before, the heat sent up was overwritten when the next cell took its step,
+        # and it was passed on as a temperature change rather than as energy.)
+        for i in range(0,self.nr-1):
+            cell = self.grid[k,i]
+            if cell.Celltype in (cellTypes.FLUID, cellTypes.MIXED) and cell.Temp>273.15:
+                Q = (cell.Temp-273.15)*cell.Mass*cell.Cp
+                cell.Temp = 273.15
+                up = self.grid[k,i+1]
                 if i+1 < self.nr-1:
-                    added = lostH*self.grid[k,i+1].Mass*self.grid[k,i+1].Cp
-                    self.energy_step["residual_ocean_cap"] += added - removed
-                elif i+1 == self.nr-1:
-                    self.energy_step["surface_ocean_cap"] -= removed
-                if i+1 < self.nr:
-                    self.grid[k,i+1].Temp+=lostH # Send heat upwards
-                    cap_received[i+1] += lostH
-                # (the top cell is the fixed-temperature surface: excess heat is lost)
-                self.grid[k, i].Temp=273.15
-    
-    
+                    up.Temp += Q/(up.Mass*up.Cp)
+                else:
+                    self.energy_step["surface_ocean_cap"] -= Q
+
+
     def transportMaterial(self,time_step):
         """
            This function decides if material needs to move. E.g., if fluid is beneath rock, differentiate it.

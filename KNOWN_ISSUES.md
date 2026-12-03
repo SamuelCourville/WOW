@@ -99,10 +99,10 @@ step in the Demo case).
 `thermal/thermalConduction.py:40-42`: the spherical term uses the cell index `i` as
 r/Δr, which holds only for equal cell thickness; `updateBulk` makes cells unequal.
 
-### Ocean temperature clamp does not conserve energy
-`WOW.py:822`: ocean cells above 273.15 K are reset to 273.15 K and the excess
-temperature (not energy) is added to the cell above, ignoring differences in mass and
-Cp. The clamp also ignores the freezing-point depression computed elsewhere.
+### Ocean temperature cap
+Ocean cells (and the MIXED seafloor cell) are held at 273.15 K, a stand-in for convection;
+the cap ignores the freezing-point depression computed elsewhere. Its excess heat now goes
+upward as energy (see Fixed).
 
 ### Simplified chemistry conversions
 - `aqStep.py:228` `calcFreezePoint`: freezing-point depression from Kf = 1.86 with every
@@ -151,6 +151,17 @@ noise (~4.6 K RMS) is comparable to several physical effects, so differences bet
 need noise estimates (small ensembles with `--perturb-temp`) before they are interpreted.
 
 ## Fixed
+
+### The ocean cap destroyed heat
+`Planet.transferHeat` capped each ocean cell at 273.15 K inside the per-cell loop and added
+the excess temperature to the cell above, whose temperature was then reset from the
+conduction result when the loop reached it: the heat sent upward was destroyed (22% of all
+radiogenic heat over a Demo history, found with the energy budget, 20f310a). It was also
+passed on as a temperature change, ignoring the cells' different masses and heat
+capacities (+5.8%). The cap now runs after all cells have taken their conduction step and
+passes the excess upward as energy (M*Cp*dT), so heat crosses the ocean to the base of the
+ice shell, or is lost at the fixed-temperature surface cell (which no longer has its
+temperature changed).
 
 ### The seafloor cell froze and melted all at once
 Pore water in rock cells freezes all at once (`aqStep.simple_freeze`) and the ice of an
