@@ -47,6 +47,17 @@ eq36_trigger = {"T": 5.0, "P": 0.05, "composition": 0.10, "min_fraction": 1e-4}
 import collections as _collections
 eq36_trigger_counts = _collections.Counter()
 
+# Liquid water below the lower temperature limit of the EQ3/6 database (0 °C) but at or
+# above eq36_min_temperature (K) is calculated at that limit (an extrapolation; counted as
+# "clamped" in eq36_skip_counts). Colder water gets no aqueous chemistry ("cold"; needs a
+# low-temperature brine model, see KNOWN_ISSUES.md), nor does water above the database's
+# upper limit ("hot"). A skipped cell's previous results are cleared, and it is
+# calculated as soon as it is back in range.
+eq36_min_temperature = 263.0
+# Cell-steps where EQ3/6 ran at the clamped temperature or was skipped, by kind and cell
+# type ("clamped:fluid", "cold:fluid", "hot:rock", ...)
+eq36_skip_counts = _collections.Counter()
+
 # Elements that stay dissolved in pore water when Perple_X re-equilibrates a rock cell
 # (Perple_X's molecular fluid cannot carry them; they would otherwise be precipitated
 # into the rock, e.g. Cl as halite).
@@ -393,6 +404,34 @@ class gridCell:
         water = {e: v for e, v in self.AqComp.items() if not is_leached(e)}
         return (self.Temp, self.Press, fractions(water), fractions(self.RockComp))
 
+    def aq_run_temperature(self, kind):
+        """
+           Temperature (K) at which to run EQ3/6 for this cell's water, or None if it gets
+           no aqueous chemistry at its temperature (eq36_run_temperature). Counts clamped and
+           skipped cell-steps in eq36_skip_counts; a skipped cell's previous results are
+           cleared and it is calculated again as soon as it is back in range.
+               kind - "fluid" or "rock" (for the counts)
+        """
+        T_run, status = eq36_run_temperature(self.Temp, self.Press)
+        if status != "ok":
+            eq36_skip_counts[status + ":" + kind] += 1
+        if T_run is None:
+            self.clear_aq_result()
+        return T_run
+
+    def clear_aq_result(self):
+        """
+           Remove the cell's aqueous results (no valid EQ3/6 result at its current state);
+           its next EQ3/6 calculation then runs as soon as it is possible.
+        """
+        self.AqSpec = {}
+        self.AqAct = {}
+        self.pH = np.nan
+        self.pH2 = np.nan
+        self.AqGas = {}
+        self.AqMin = {}
+        self.aq_last = None
+
     def aq_update_needed(self):
         """
            True if the cell has changed significantly (eq36_trigger) since its last EQ3/6
@@ -463,8 +502,9 @@ class gridCell:
                 self.AqGas={}
                 self.AqMin={}
                 self.Celltype=cellTypes.ICE
-            if "H" in self.AqComp and not frozen and self.aq_update_needed():
-                args = (dict(AqCompH2O), self.Press, self.Temp, name, self.ind, M_Cl)
+            T_run = self.aq_run_temperature("fluid") if "H" in self.AqComp and not frozen else None
+            if T_run is not None and self.aq_update_needed():
+                args = (dict(AqCompH2O), self.Press, T_run, name, self.ind, M_Cl)
                 if aq_jobs is None:
                     self.apply_aq_result("fluid", aqStep.callAqEquil(*args))
                 else:
@@ -498,8 +538,9 @@ class gridCell:
                         self.IceComp[el] = self.IceComp.get(el, 0) + m
                     self.AqComp = {}
                     self.latentFreeze = heat2
-                if not frozen and eq36_temperature_ok(self.Temp, self.Press) and self.aq_update_needed():
-                    args = (self.reactive_rock(), dict(self.AqComp), self.Press, self.Temp, WR, name, self.ind, M_Cl)
+                T_run = self.aq_run_temperature("rock") if not frozen else None
+                if T_run is not None and self.aq_update_needed():
+                    args = (self.reactive_rock(), dict(self.AqComp), self.Press, T_run, WR, name, self.ind, M_Cl)
                     if aq_jobs is None:
                         self.apply_aq_result("rock", aqStep.callAqRockEquil(*args))
                     else:

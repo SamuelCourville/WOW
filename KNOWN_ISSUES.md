@@ -41,15 +41,25 @@ its solutes this way. Open: the W:R value; equilibrium vs kinetics.
 ### High-temperature water-rock chemistry
 EQ3/6 is skipped above the temperature limit of the database selected by pressure (350 °C
 below 0.5 kbar, 600 °C below 1.5 kbar, 900 °C below 2.5 kbar, 1000 °C above), so there is no
-aqueous chemistry or leaching in hotter cells.
+aqueous chemistry or leaching in hotter cells (a skipped cell's earlier results are
+cleared; counted as "hot:rock" in run_case.py's `meta.json` → `eq36_skips`).
+
+### Sub-zero brine chemistry (future)
+The EQ3/6 databases start at 0 °C, but ocean water near the ice shell is often colder (in
+the Demo full history, ~27% of ocean cell-steps are 263–273 K brine, ~12% below 263 K).
+Stopgap: water between `WOW.eq36_min_temperature` (263 K) and 0 °C is calculated at 0 °C
+("clamped" in `eq36_skips`), which ignores how solubilities and speciation change as it
+cools; colder water gets no aqueous chemistry ("cold"). Needs a low-temperature brine
+model (a Pitzer database valid below 0 °C, or FREZCHEM), which would also handle salt
+precipitation as the ocean freezes.
 
 ### Ocean chemistry: cations only from leaching
 The fluid Perple_X releases carries H, O, N (and a little C), but no cations. With leaching
 (default) the ocean gets them from pore water that reacted with rock (Demo today: Na 0.48,
 Cl 0.07, N 15 mol/kg; pH ~10, NH3-rich). With `--no-leaching` its Cl- is balanced by H+
 in EQ3NR (an HCl starting solution) and EQ6 reacts in the N-rich, reduced load. Ocean
-EQ3/6 itself does not react with rock; it is skipped below 263 K (`aqStep.callAqEquil`)
-and pH2 is fixed at 0 for EQ3.
+EQ3/6 itself does not react with rock; below 0 °C it is calculated at 0 °C or skipped
+(see "Sub-zero brine chemistry"), and pH2 is fixed at 0 for EQ3.
 
 ### EQ3NR non-convergence
 29–55 times per full run, EQ3NR's solver diverges (e.g. 36.9 °C, 1064 bar, 1 kb
@@ -119,11 +129,19 @@ initial brine is pushed up into the ocean.
 - Undifferentiated cells melt at exactly 273.15 K (`callIceEquil`, `WOW.py:1610`).
 - Differentiation is instantaneous (no flow-rate limit).
 - Porosity: 0.4·exp(−P/60 MPa), zero below 5% (`WOW.py:356`).
-- Rock–water EQ3/6 is skipped above 700 K (`WOW.py:256`).
 - Insoluble organic matter is carried but never reacts (`organicBreakdown` in
   `rock/rockEquil.py:12` is not called).
 
 ## Fixed
+
+### Ocean cells below 0 °C silently had no chemistry
+Since 5f4106e EQ3/6 was skipped outside its database's temperature range without any
+record, and the skip counted as a completed calculation: the cell's results were erased
+and it was not recalculated until it changed by 5 K or 10% in composition (one ocean cell
+went 621 steps without a pH), while other cold cells kept a stale pH from when they were
+warmer. ~40% of ocean cell-steps in a full run were affected. Now skips are counted
+(`WOW.eq36_skip_counts`), a skipped cell is recalculated as soon as it is back in range,
+and 263 K to 0 °C water is calculated at 0 °C.
 
 ### EQ6 "critical redox instability" failures (ocean at 0 °C, some rock cells)
 EQ3NR's starting solution had no redox couple (every redox species at 1e-19 m), so EQ6

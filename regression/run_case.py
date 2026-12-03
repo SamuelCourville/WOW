@@ -182,6 +182,7 @@ def save(planet, nrows, out, meta):
                                                          planet.grid[j, i].IceComp))
                                          for j in range(nrows)])
     meta["eq36_triggers"] = dict(WOW.eq36_trigger_counts)
+    meta["eq36_skips"] = dict(WOW.eq36_skip_counts)
     meta["mass_balance_max_drift"] = {
         e: float(np.max(np.abs(arrs["element_" + e] - arrs["element_" + e][0]))
                  / max(abs(arrs["element_" + e][0]), 1e-300)) for e in els}
@@ -291,6 +292,8 @@ def main():
     print(f"{status}: {k} steps, {meta['wall_total_s']:.0f} s. Saved to {args.out}")
     if meta["diagnostics"]["counts"]:
         print("soft failures:", meta["diagnostics"]["counts"])
+    if WOW.eq36_skip_counts:
+        print("EQ3/6 temperature clamped or skipped (cell-steps):", dict(WOW.eq36_skip_counts))
     sys.exit(0 if status == "ok" else 1)
 
 

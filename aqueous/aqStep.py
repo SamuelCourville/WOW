@@ -1,7 +1,7 @@
 from eq36 import *
 import numpy as np
 import WOW
-from diagnostics import MassBalanceError
+from diagnostics import MassBalanceError, InvalidStateError
 
 
 def NO_AQ_RESULT():
@@ -22,6 +22,9 @@ class aqStep:
             element at equilibrium (kg; None if there was no result).
         '''
         heat=0
+        if not eq36_temperature_ok(temp, press):
+            raise InvalidStateError(f"EQ3/6 called for cell {name}{ind} at {temp:.2f} K, "
+                                    f"outside the database range at {press*1e-5:.1f} bar")
         if waterDict.get("H", 0)>0 and waterDict.get("O", 0)>0:
             innitEQfiles(name, str(ind))
             pH, pH2, precip, aqSpec, aqAct, aqGas, heat, dissolved = runEq36_rock(temp, press, waterDict, rockDict, WR, name, str(ind), M_Cl)
@@ -42,17 +45,12 @@ class aqStep:
         #        ElstoAdd[i]=waterDict[i]
         #        waterDict[i]=0
         waterDict = WOW.merge_leached(waterDict)
-        if temp<263 or not eq36_temperature_ok(temp, press):  # below 263 K: brine, use FREZCHEM eventually
-            aqSpec={}
-            aqGas={}
-            aqAct={}
-            pH=np.nan
-            pH2=np.nan
-            precip={}
-            #pH, pH2, precip, aqSpec, aqGas, heat = runEq6(temp,press,waterDict,name,str(ind))
-        else:
-            innitEQfiles(name,str(ind)) 
-            pH, pH2, precip, aqSpec, aqAct, aqGas, heat = runEq36(temp,press,waterDict,name,str(ind),M_Cl)
+        # The caller chooses the temperature (eq36_run_temperature); it must be in range
+        if not eq36_temperature_ok(temp, press):
+            raise InvalidStateError(f"EQ3/6 called for cell {name}{ind} at {temp:.2f} K, "
+                                    f"outside the database range at {press*1e-5:.1f} bar")
+        innitEQfiles(name,str(ind))
+        pH, pH2, precip, aqSpec, aqAct, aqGas, heat = runEq36(temp,press,waterDict,name,str(ind),M_Cl)
         return pH, pH2, precip, aqSpec, aqAct, aqGas, heat
 
     def inv_refactor_water(dict):
@@ -372,6 +370,26 @@ def eq36_temperature_ok(tempK, pressPa):
     '''
     lo, hi = temperature_limits(pressPa * 1e-5)
     return lo <= tempK - 273.15 <= hi
+
+
+def eq36_run_temperature(tempK, pressPa):
+    '''
+        Temperature (K) to run EQ3/6 at for water at tempK, and how it was chosen:
+          (tempK, "ok")      within the range of the database used at this pressure
+          (limit, "clamped") below its lower limit but not below WOW.eq36_min_temperature:
+                             run at the lower limit (extrapolation)
+          (None, "cold")     below WOW.eq36_min_temperature: no calculation
+          (None, "hot")      above its upper limit: no calculation
+    '''
+    lo, hi = temperature_limits(pressPa * 1e-5)
+    T_C = tempK - 273.15
+    if T_C > hi:
+        return None, "hot"
+    if T_C >= lo:
+        return tempK, "ok"
+    if tempK >= WOW.eq36_min_temperature:
+        return lo + 273.15 + 1e-9, "clamped"   # (+1e-9: stays in range after rounding)
+    return None, "cold"
 
 
 def runEq36_rock(Temperature, Pressure, water, rock, WR, name, ind, M_Cl=None):
