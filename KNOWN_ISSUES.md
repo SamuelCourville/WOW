@@ -134,6 +134,29 @@ initial brine is pushed up into the ocean.
 
 ## Fixed
 
+### Pore water stored as rock in cells between Perple_X grid cells
+Only every `PressStep`-th cell runs Perple_X; the cells in between copy its mineral list.
+`Planet.copyRockComp` (since the original code) also merged all of their pore water into
+their rock, and the fluid was then extracted at the grid cell's fluid fraction, so a cell
+with more pore water than its grid cell kept the difference in its rock as H and O with no
+mineral to hold it. In the Demo full history this held 12% of the body's water by 4.5 Gyr
+(about 15 times the present ocean), mostly in the rock cell under the ocean, which had
+~60 wt% H2O-equivalent from 53 Myr on. Now pore water is not merged:
+`Planet.releaseLikeGridCell` brings each copied cell's rock to its grid cell's solid
+composition for the fluid elements (relative to the other elements), releasing any excess
+to its pore water and taking up a deficit only from its own pore water.
+
+That water was hiding a discretization problem: with fixed-mass cells, one cell straddles
+the seafloor and holds rock, pore water and the bottom of the ocean (65-94% water in the
+Demo). As a rock cell its water got no ocean treatment and conducted at 0.7-1.3 W/m/K, a
+warm insulating layer (centre 74 K hotter today). Such a cell is now MIXED
+(`cellTypes.MIXED`): water beyond what its pores hold (`gridCell.pore_capacity`, porosity as
+a mass fraction, as `squishRocks` fills rock cells) is more than
+`WOW.mixed_cell_min_ocean_fraction` (0.1) of its mass. A MIXED cell is held at the ocean's
+temperature (the 273.15 K cap of ocean cells, excess heat sent upward), conducts through its
+rock part only (`gridCell.mixed_conductivity`), and otherwise follows the rock path (Perple_X
+or copied minerals, rock EQ3/6 with all its water, simple freezing).
+
 ### Ocean cells below 0 °C silently had no chemistry
 Since 5f4106e EQ3/6 was skipped outside its database's temperature range without any
 record, and the skip counted as a completed calculation: the cell's results were erased

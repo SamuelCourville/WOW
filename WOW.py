@@ -63,6 +63,13 @@ eq36_skip_counts = _collections.Counter()
 # into the rock, e.g. Cl as halite).
 dissolved_only_elements = {"Cl"}
 
+# A rock cell becomes MIXED (the seafloor cell: rock, its pore water, and the bottom of the
+# ocean) when its water beyond what its pores hold (see gridCell.pore_capacity) is more than
+# this fraction of the cell's mass. Its ocean part convects with the ocean, so the cell is
+# held at the ocean's temperature (the same 273.15 K cap as ocean cells) and conducts heat
+# through its rock part only.
+mixed_cell_min_ocean_fraction = 0.1
+
 # Exchange between pore water and the ocean: each step, every cell's pore water swaps a
 # fraction 1 - exp(-dt / tau) of itself with the ocean (tau in years). 0 = all water in
 # the body is mixed to one composition every step (the original behaviour).
@@ -524,8 +531,9 @@ class gridCell:
                 self.latentHeat=heat
                 self.lastEquil=0
 
-        # Rock cell uses perplex equilibration
-        if ct==cellTypes.ROCK:
+        # Rock cell uses perplex equilibration (a MIXED seafloor cell too: its rock and all of
+        # its water, pore water and the bottom of the ocean, are treated as for a rock cell)
+        if ct in (cellTypes.ROCK, cellTypes.MIXED):
             if "H" in self.AqComp:
                 WR=water_rock_ratio
                 AqCompH2O = aqStep.refactor_water(self.AqComp)
@@ -585,10 +593,6 @@ class gridCell:
                 self.latentHeat=heat
                 self.lastEquil=0
 
-        # Mixed cell to handle interface condtions (NOT COMPLETE, PHASE OUT?)
-        if ct==cellTypes.MIXED:
-            raise InvalidStateError(f"cell {self.ind} has type MIXED, which is not supported")
-            self.RockComp, self.AqComp, heat = aqStep.callAqRockEquil(self.RockComp, self.AqComp, self.Press, self.Temp,10)
         #if self.Celltype==cellTypes.IGNORE:
         #    self.AqComp={"H2O":1}
 
@@ -603,6 +607,8 @@ class gridCell:
             self.TCond=LookupProps.calcThermalCond(ks,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Cp= LookupProps.calcHeatCap(cps,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Dens=LookupProps.calcDens(rhos,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
+            if self.Celltype==cellTypes.MIXED:
+                self.TCond = self.mixed_conductivity(ks, rhos, crossRef)
 
 
             if self.TCond != self.TCond:
@@ -625,11 +631,32 @@ class gridCell:
             self.HtoAdd=0
         return
 
+    def mixed_conductivity(self, ks, rhos, crossRef):
+        """
+           Effective conductivity of a MIXED cell: its ocean part convects (no resistance),
+           so heat crosses only the rock part (rock plus pore water), whose conductivity is
+           scaled by the inverse of its volume fraction of the cell.
+        """
+        W = self.getWaterMass()
+        if W <= 0:
+            return self.TCond
+        f = min(self.pore_capacity() / W, 1.0)          # share of the water in the pores
+        pore = {e: m * f for e, m in self.AqComp.items()}
+        M_rp = self.getRockMass() + sum(pore.values())
+        if M_rp <= 0:
+            return self.TCond
+        k_rp = LookupProps.calcThermalCond(ks, crossRef, self.Press, self.Temp, self.RockPhases,
+                                           self.RockPhaseDat, {}, pore, M_rp, self.RockComp)
+        rho_rp = LookupProps.calcDens(rhos, crossRef, self.Press, self.Temp, self.RockPhases,
+                                      self.RockPhaseDat, {}, pore, M_rp, self.RockComp)
+        x = (M_rp / rho_rp) / (self.Mass / self.Dens)    # volume fraction of the rock part
+        return k_rp / min(max(x, 1e-3), 1.0)
+
     def calc_porosity(self,rhos,crossRef):
         """
             Calculates porosity based on non-rock mass
         """
-        if self.Celltype==cellTypes.ROCK:
+        if self.Celltype in (cellTypes.ROCK, cellTypes.MIXED):
             rockDens = LookupProps.getRockDens(rhos, crossRef, self.Press, self.Temp, self.RockPhases, self.RockPhaseDat, self.Mass, self.RockComp)
             totalDens = LookupProps.calcDens(rhos, crossRef, self.Press, self.Temp, self.RockPhases, self.RockPhaseDat, self.IceComp, self.AqComp, self.Mass, self.RockComp)
             vol = self.Mass / totalDens
@@ -642,7 +669,7 @@ class gridCell:
         """
             Calculates expected porosity based on pore closure pressure and updates cell's porosity.
         """
-        if self.Celltype==cellTypes.ROCK:
+        if self.Celltype in (cellTypes.ROCK, cellTypes.MIXED):
             nP = np.exp(-self.Press / 6e7) * 0.4
             if self.Porosity>nP:
                 self.Porosity = nP
@@ -802,6 +829,21 @@ class gridCell:
         self.AqComp=wcomp
         self.reclassify()
      
+    def pore_capacity(self):
+        """
+           Mass of water the rock's pores hold (kg), with porosity as a mass fraction of
+           rock plus pore water, as matTrans.squishRocks fills rock cells
+        """
+        phi = min(max(self.Porosity, 0.0), 0.99)
+        return self.getRockMass() * phi / (1.0 - phi)
+
+    def ocean_water_mass(self):
+        """
+           Water in the cell beyond what its pores hold (kg): in a MIXED cell, the bottom of
+           the ocean
+        """
+        return max(self.getWaterMass() - self.pore_capacity(), 0.0)
+
     # This funciton should be improved. If its even necessary?
     def reclassify(self):
         """
@@ -812,7 +854,10 @@ class gridCell:
         elif self.getRockMass()==0 and self.getWaterMass()==0: #not self.AqComp:
             self.Celltype=cellTypes.ICE
         elif self.getIceMass()==0 and not self.getRockMass()==0: #self.getWaterMass()==0: #not self.AqComp:
-            self.Celltype=cellTypes.ROCK
+            if self.ocean_water_mass() > mixed_cell_min_ocean_fraction * self.Mass:
+                self.Celltype=cellTypes.MIXED
+            else:
+                self.Celltype=cellTypes.ROCK
         #elif np.abs(self.getRockMass()-self.Mass*(1-self.Porosity))<1000:
         #    self.Celltype = cellTypes.ROCK
         #elif not self.getRockMass()==0 and not self.getWaterMass()==0:
@@ -883,6 +928,7 @@ class Planet:
         nr = self.nr
         cell_jobs = [[] for _ in range(nr)]
         outcome = [None] * nr  # (Neq36, iceImpT) for each cell
+        copied = {}  # off-grid cell index -> the Perple_X grid cell it copied its minerals from
 
         def heat_decay(i):
             # isotopes follow their parent elements: set them at the start of the interval
@@ -924,8 +970,8 @@ class Planet:
             else:
                 heat_decay(i)
                 Neq36,iceImpT=self.grid[k,i].cell_equilibrate(k,0,Yeq36,self.name,M_Cl,cell_jobs[i])
-                if copy_rocks:
-                    self.copyRockComp(k,i,lastCell)
+                if copy_rocks and self.copyRockComp(k,i,lastCell):
+                    copied[i] = lastCell
                 self.grid[k, i].reclassify()
 
             # If a perplex equilibration step was just completed, set the next step to conduct an ocean eqilibration step.
@@ -968,8 +1014,12 @@ class Planet:
         #### TRANSPORT MATERIAL
         self.extracts[k]=dict() 
         # Extract fluid generated by the Perplex equilibration, and then update the properties of the cell
-        for i in range(0,self.nr):    
-            updateNeeded, extracted=matTrans.extractPoreFluid(self.grid[k,i])  ###### Check that this works!!!!!!!!!!
+        for i in range(0,self.nr):
+            if i in copied:
+                # (its grid cell, lower index, has already had its fluid extracted)
+                extracted = self.releaseLikeGridCell(self.grid[k,i], copied[i])
+            else:
+                updateNeeded, extracted=matTrans.extractPoreFluid(self.grid[k,i])
             for j in extracted:
                 if j in self.extracts[k]:
                     self.extracts[k][j]+=extracted[j]
@@ -1113,7 +1163,9 @@ class Planet:
                     #print(dT)
                     #print(latentF)
             self.grid[k,i].Temp=self.grid[k,i].Temp+dT
-            if self.grid[k,i].Celltype==cellTypes.FLUID and self.grid[k,i].Temp>273.15:
+            # ocean cells, and the MIXED seafloor cell (its ocean part convects with the
+            # ocean), are held at the ocean's temperature: heat above 273.15 K goes upward
+            if self.grid[k,i].Celltype in (cellTypes.FLUID, cellTypes.MIXED) and self.grid[k,i].Temp>273.15:
                 lostH=self.grid[k,i].Temp-273.15
                 if i+1 < self.nr:
                     self.grid[k,i+1].Temp+=lostH # Send heat upwards
@@ -1157,11 +1209,16 @@ class Planet:
 
     def copyRockComp(self,k,i,last_cell):
         """
-           Interpolates rock composition from cells with Perplex equilibration to cells without.
+           Gives a cell that is not on the Perple_X grid the mineral assemblage of the grid
+           cell below it (last_cell). Its pore water is not merged into the rock. (Merging
+           all of it, then extracting fluid at the grid cell's fluid fraction, left any pore
+           water beyond that fraction in the rock as H and O with no mineral to hold it.)
+           The rock's exchange with its pore water is set by releaseLikeGridCell.
+           Returns True if the cell was updated (rock cells only).
         """
 
-        if not self.grid[k, i].Celltype == cellTypes.ROCK:
-            return
+        if self.grid[k, i].Celltype not in (cellTypes.ROCK, cellTypes.MIXED):
+            return False
 
         self.grid[k, i].RockPhaseDat = last_cell.RockPhaseDat.copy()
         self.grid[k, i].RockPhases = last_cell.RockPhases
@@ -1171,26 +1228,45 @@ class Planet:
         self.grid[k, i].latentHeat = last_cell.latentHeat/last_cell.Mass*self.grid[k, i].Mass     # check that this doesn't overwrite something
         self.grid[k, i].lastEnthalpy = last_cell.lastEnthalpy
         self.grid[k, i].doUpdate = last_cell.doUpdate
+        return True
 
-        sumC = 0
-        for key in last_cell.RockComp:
-            sumC += last_cell.RockComp[key]
-        sumA = 0
-        for key in last_cell.AqComp:
-            sumA += last_cell.AqComp[key]
-
-        # The pore water joins the rock (as at a Perple_X step), except elements that stay dissolved
-        kept = {}
-        for key in self.grid[k, i].AqComp:
-            if is_dissolved_only(key):
-                kept[key] = self.grid[k, i].AqComp[key]
-                continue
-            self.grid[k, i].RockComp[key] = self.grid[k, i].RockComp.get(key, 0) + self.grid[k, i].AqComp[key]
-
-        self.grid[k, i].AqComp = kept
-
-        #self.check_mass_balance(k, "after copy rock index: " + str(i))
-
+    def releaseLikeGridCell(self, cell, grid_cell):
+        """
+           Fluid exchanged by the rock of a cell that copied its minerals from grid_cell
+           (copyRockComp): for each element of the grid cell's fluid phase(s), the cell's
+           rock is brought to the grid cell's solid rock composition, relative to the
+           elements that are not in the fluid. It releases any excess to its pore water,
+           and takes up a deficit from its pore water only as far as the pore water has it
+           (as Perple_X does for the grid cell when it equilibrates rock plus pore water).
+           The fluid phases are then removed from the copied phase list, as
+           matTrans.extractPoreFluid does for grid cells. Returns {element: kg released}.
+        """
+        fluids = [n for n, p in enumerate(cell.RockPhases) if str(p) in ("F_rs", "F_1_rs", "F_2_rs", "F_3_rs")]
+        fl_els = set()
+        for n in fluids:
+            fl_els |= {e for e, v in cell.RockPhaseDat[n].items()
+                       if e in cell.RockComp and isinstance(v, (int, float)) and v > 0 and e != "wt%"}
+        released = {}
+        if fl_els:
+            def ref(rock):
+                return sum(v for e, v in rock.items() if e not in fl_els and not is_organic(e)
+                           and e not in rock_bound_elements)
+            r_grid, r_cell = ref(grid_cell.RockComp), ref(cell.RockComp)
+            if r_grid > 0 and r_cell > 0:
+                for e in sorted(fl_els):
+                    excess = cell.RockComp[e] - grid_cell.RockComp.get(e, 0.0) / r_grid * r_cell
+                    if excess < 0:
+                        # uptake, as Perple_X does for the grid cell: limited to the
+                        # cell's own (native) pore water
+                        excess = -min(-excess, cell.AqComp.get(e, 0.0))
+                    if excess != 0:
+                        cell.RockComp[e] -= excess
+                        cell.AqComp[e] = cell.AqComp.get(e, 0.0) + excess
+                        released[e] = excess
+        for n in sorted(fluids, reverse=True):
+            cell.RockPhases = np.delete(cell.RockPhases, n)
+            del cell.RockPhaseDat[n]
+        return released
 
     def updateBulk(self,time_step):
         """

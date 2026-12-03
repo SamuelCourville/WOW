@@ -266,7 +266,7 @@ class matTrans:
         # Loop to redistribute rocks
         for i in range(nC):
             pf=1.0
-            if grid[i].Celltype==3: # rock
+            if grid[i].Celltype in (1, 3): # rock, or MIXED (seafloor) cell
                 if grid[i].getRockMass()/grid[i].Mass>(1-grid[i].Porosity):
                     pf = grid[i].getRockMass()/grid[i].Mass
                 else:
