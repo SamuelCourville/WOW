@@ -70,6 +70,13 @@ dissolved_only_elements = {"Cl"}
 # through its rock part only.
 mixed_cell_min_ocean_fraction = 0.1
 
+# Heat moves with material when matTrans.differentiate moves rock and water between cells
+# (Planet.move_material_heat): each cell's temperature is set from the heat of what it
+# received. Only net movement of rock and water carries heat; the mixing of dissolved
+# species between pore water and the ocean (pore_mixing_timescale_yr) does not. False keeps each cell's temperature (the original behaviour, which does not
+# conserve energy).
+move_heat_with_material = True
+
 # Physical terms of the energy budget (Planet.energy_log); all other terms are residuals
 ENERGY_PHYSICAL_TERMS = ("radiogenic", "latent_reaction", "latent_melt", "latent_freeze",
                          "latent_copied", "surface_conduction", "surface_ocean_cap")
@@ -628,15 +635,6 @@ class gridCell:
            Updates the physical and thermal properties of the cell, to be done after an equilibration step.
         """
         if True: #self.doUpdate:
-            # energy budget: split the change of M*Cp*T from this Cp update into the part
-            # from the cell's change of composition (Cp at its previous temperature) and
-            # the part from Cp's temperature dependence (an artifact of measuring energy as
-            # M*Cp*T rather than M*integral(Cp dT))
-            Cp_old = self.Cp
-            T_prev = getattr(self, "T_lastprop", None)
-            Cp_prevT = None
-            if T_prev is not None:
-                Cp_prevT = LookupProps.calcHeatCap(cps,crossRef,self.Press,T_prev,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.TCond=LookupProps.calcThermalCond(ks,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Cp= LookupProps.calcHeatCap(cps,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
             self.Dens=LookupProps.calcDens(rhos,crossRef,self.Press,self.Temp,self.RockPhases,self.RockPhaseDat,self.IceComp,self.AqComp,self.Mass,self.RockComp)
@@ -659,11 +657,6 @@ class gridCell:
                 diagnostics.warn("extreme_cp", f"heat capacity {self.Cp:.0f} J/kg/K > 5000", cell=self.ind)
 
             #self.Vol=self.Mass/self.Dens
-        if Cp_prevT is not None and Cp_prevT == Cp_prevT:
-            self.cp_split = (self.Mass*self.Temp*(Cp_prevT-Cp_old), self.Mass*self.Temp*(self.Cp-Cp_prevT))
-        else:
-            self.cp_split = (self.Mass*self.Temp*(self.Cp-Cp_old), 0.0)
-        self.T_lastprop = self.Temp
         if self.HtoAdd>0:
             self.Temp+=self.HtoAdd/self.Cp/self.Mass
             self.HtoAdd=0
@@ -771,7 +764,6 @@ class gridCell:
         """
         self.Time=time
         self.energy_terms=_collections.Counter()
-        self.T_lastprop=getattr(OldCell, "T_lastprop", None)
         self.ind=OldCell.ind
         self.Temp=OldCell.Temp
         self.MaxOrgTemp=OldCell.MaxOrgTemp
@@ -1167,11 +1159,11 @@ class Planet:
 
         #self.check_mass_balance(k, "after update props")
         E_B = self.total_energy(k)
-        comp = sum(self.grid[k,i].cp_split[0] for i in range(self.nr-1))
-        temp_dep = sum(self.grid[k,i].cp_split[1] for i in range(self.nr-1))
-        self.energy_step["residual_cp_composition"] += comp
-        self.energy_step["residual_cp_temperature"] += temp_dep
-        self.energy_step["residual_transport_other"] += E_B - E_A - comp - temp_dep
+        # Between E_A and E_B the cells' Cp is re-evaluated for their new composition and
+        # temperature, at fixed temperature. That changes M*Cp*T but is not an energy change
+        # (a reaction's energy is its enthalpy, carried by the latent_* terms), so it is
+        # reported as info_cp_reevaluation and left out of the residuals.
+        self.energy_step["info_cp_reevaluation"] += E_B - E_A - self.energy_step["residual_transport_heat"]
         #### TRANSFER HEAT
         # Do a thermal heat conduction step
         self.transferHeat(k)
@@ -1210,7 +1202,8 @@ class Planet:
         entry.update(self.energy_step)
         entry["E_start"], entry["E_end"] = E0, E_next
         physical = sum(v for key, v in entry.items() if key in ENERGY_PHYSICAL_TERMS)
-        entry["residual_total"] = E_next - E0 - physical
+        info = sum(v for key, v in entry.items() if key.startswith("info_"))
+        entry["residual_total"] = E_next - E0 - physical - info
         self.energy_log.append(entry)
 
         self.check_mass_balance(k+1, "after time step %d" % k)
@@ -1373,14 +1366,98 @@ class Planet:
             else:
                 dt = self.times[time_step] - self.times[time_step-1] if time_step > 0 else 0.0
                 phi = -np.expm1(-dt / tau)
+            heat = self.material_heat(time_step, topB)
             aqCopy, rockCopy, phaseDatCopy, phasesCopy=matTrans.differentiate(self.grid[time_step,:],topB,bottomB,phi)
             for i in range(0,topB): 
                 self.grid[time_step,i].RockComp=rockCopy[i]
                 self.grid[time_step,i].RockPhaseDat=phaseDatCopy[i]
                 self.grid[time_step,i].RockPhases=phasesCopy[i]
                 self.grid[time_step,i].AqComp=aqCopy[i]
+            received = self.move_material_heat(time_step, topB, heat, phi, move_heat_with_material)
+            # energy budget: heat of the material before transport vs after (all cells but
+            # the surface cell); zero when heat moves with the material
+            m = min(topB, self.nr-1)
+            H_before = sum((b["R"]*b["cr"] + b["W"]*b["cw"] + b["I"]*b["ci"])*b["T"] for b in heat[:m])
+            H_after = sum(C*self.grid[time_step,i].Temp for i, (E, C) in enumerate(received[:m]))
+            self.energy_step["residual_transport_heat"] += H_after - H_before
                 #self.grid[time_step,i].OrgComp=orgCopy[i]
 
+
+    def material_heat(self, k, n):
+        """
+           Before transport: each cell's rock, water and ice masses, its temperature, and
+           their specific heats there (the same functions that make up the cell's Cp), and
+           whether its rock can move (undifferentiated rock stays in place)
+        """
+        out = []
+        for i in range(n):
+            c = self.grid[k,i]
+            R, W, I = c.getRockMass(), c.getWaterMass(), c.getIceMass()
+            cr = LookupProps.calcHeatCap(self.cpTable, self.perpTable, c.Press, c.Temp, c.RockPhases,
+                                         c.RockPhaseDat, {}, {}, R, c.RockComp) if R > 0 else 0.0
+            cw = LookupProps.calcHeatCap(self.cpTable, self.perpTable, c.Press, c.Temp, [], [],
+                                         {}, c.AqComp, W, {}) if W > 0 else 0.0
+            ci = LookupProps.calcHeatCap(self.cpTable, self.perpTable, c.Press, c.Temp, [], [],
+                                         c.IceComp, {}, I, {}) if I > 0 else 0.0
+            out.append(dict(R=R, W=W, I=I, T=c.Temp, cr=cr, cw=cw, ci=ci,
+                            fixed_rock=(c.Celltype == cellTypes.UNDIFF)))
+        return out
+
+    def move_material_heat(self, k, n, before, phi, apply=True):
+        """
+           After transport (matTrans.differentiate): set each cell's temperature so that the
+           heat of the rock and water it received is conserved. Rock is compacted in order
+           (squishRocks), so each cell's new rock is mapped by cumulative mass onto the rock
+           it came from; undifferentiated rock stays in place. Water's heat follows the net
+           movement of water, mapped in order the same way (as distributeWaterParcels moves
+           it); mixing of dissolved species between pore water and the ocean (phi) moves no
+           heat. Ice does not move. The fixed-temperature surface cell keeps its temperature.
+           Returns (heat received, heat capacity) of each cell (J, J/K); sets the cells'
+           temperatures only if apply.
+        """
+        def mapped(src_m, src_cT, src_c, dst_m):
+            # cumulative-mass mapping of ordered material: (sum m*c*T, sum m*c) per destination
+            out, j, left = [], 0, (src_m[0] if src_m else 0.0)
+            for m in dst_m:
+                need, e, c = m, 0.0, 0.0
+                while need > 1e-9 * max(m, 1.0) and j < len(src_m):
+                    take = min(need, left)
+                    if src_m[j] > 0:
+                        e += take * src_cT[j]; c += take * src_c[j]
+                    need -= take; left -= take
+                    if left <= 1e-12 * max(src_m[j], 1.0):
+                        j += 1
+                        left = src_m[j] if j < len(src_m) else 0.0
+                out.append((e, c))
+            return out
+
+        cells = [self.grid[k,i] for i in range(n)]
+        movable = [i for i in range(n) if not before[i]["fixed_rock"]]
+        rock = mapped([before[i]["R"] for i in movable], [before[i]["cr"]*before[i]["T"] for i in movable],
+                      [before[i]["cr"] for i in movable], [cells[i].getRockMass() for i in movable])
+        rock_heat = {i: rock[a] for a, i in enumerate(movable)}
+        for i in range(n):
+            if before[i]["fixed_rock"]:
+                R = cells[i].getRockMass()
+                rock_heat[i] = (R*before[i]["cr"]*before[i]["T"], R*before[i]["cr"])
+        # Water: heat follows the net movement of water (in order, as distributeWaterParcels
+        # moves it). The exchange of dissolved species by mixing (phi) does not move heat:
+        # heat carried by water circulating through the rock is a separate process
+        # (hydrothermal heat transport).
+        wet = [i for i in range(n) if before[i]["W"] > 0]
+        water_heat = mapped([before[i]["W"] for i in wet], [before[i]["cw"]*before[i]["T"] for i in wet],
+                            [before[i]["cw"] for i in wet], [cells[i].getWaterMass() for i in range(n)])
+        received = []
+        for i in range(n):
+            er, cr = rock_heat.get(i, (0.0, 0.0))
+            ew, cw = water_heat[i]
+            I = cells[i].getIceMass()
+            ei, ci = I*before[i]["ci"]*before[i]["T"], I*before[i]["ci"]
+            C = cr + cw + ci
+            received.append((er + ew + ei, C))
+            if apply and C > 0 and i < self.nr-1:
+                cells[i].Temp = (er + ew + ei)/C
+        return received
 
     def copyRockComp(self,k,i,last_cell):
         """

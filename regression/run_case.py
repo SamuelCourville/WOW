@@ -227,6 +227,9 @@ def main():
     p.add_argument("--no-leaching", dest="leaching", action="store_false",
                    help="turn off water-rock leaching (EQ3/6 water-rock equilibrium sets the "
                         "pore water's dissolved load; on by default)")
+    p.add_argument("--keep-cell-temperature", action="store_true",
+                   help="do not move heat with material during transport (the original behaviour; "
+                        "does not conserve energy)")
     p.add_argument("--mixing-timescale", type=float, default=0.0,
                    help="pore water / ocean exchange timescale in years (0 = well mixed)")
     p.add_argument("--k-total", type=float, default=544e-6,
@@ -247,6 +250,7 @@ def main():
     WOW.pore_mixing_timescale_yr = args.mixing_timescale
     WOW.water_rock_ratio = args.water_rock_ratio
     WOW.eq36_leaching = args.leaching
+    WOW.move_heat_with_material = not args.keep_cell_temperature
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
                         args.press_step, args.start_myr, args.end_myr, args.perturb_temp,
                         args.cl_total, args.cl_rock_fraction, args.k_total,

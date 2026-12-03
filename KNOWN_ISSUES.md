@@ -143,14 +143,37 @@ has no NH4-bearing solid, while Ceres's surface shows ammoniated phyllosilicates
 all inorganic N is forced into the water (see "Nitrogen has no solid host"); an NH4-bearing
 phyllosilicate is needed.
 
-### No verification against analytic solutions, energy budget or resolution
-There is no test of the conduction solver against analytic solutions, no energy-
-conservation check (mass is checked every step; energy is not), and no convergence study
+### No verification against analytic solutions or resolution
+There is no test of the conduction solver against analytic solutions and no convergence study
 in the number of cells, the Perple_X grid spacing (`PressStep`) or the time step. Perple_X
 noise (~4.6 K RMS) is comparable to several physical effects, so differences between runs
 need noise estimates (small ensembles with `--perturb-temp`) before they are interpreted.
 
+### Energy budget: what it measures
+`Planet.energy_log` (20f310a; run_case.py `energy_<term>` arrays and `energy_totals`) splits
+each step's energy change into physical terms (radiogenic, latent_*, surface_*) and
+residuals (residual_*, energy the model's own operations gain or lose). Energy is
+M*Cp*T plus the latent-heat buffers. Re-evaluating Cp at fixed temperature when a cell's
+composition changes (dehydration, melting, water moving in or out) changes M*Cp*T without
+being an energy change (a reaction's energy is its enthalpy, carried by latent_reaction),
+so it is reported as `info_cp_reevaluation` and left out of `residual_total`. Whether
+latent_reaction (Perple_X enthalpy differences) captures reaction enthalpies fully is not
+checked. `latent_copied` (cells between Perple_X cells inheriting their grid cell's
+pending reaction heat per unit mass) is an approximation.
+
 ## Fixed
+
+### Heat did not move with material
+When `matTrans.differentiate` moved rock and water between cells, each cell kept its
+temperature, so the heat of the moved material was not conserved (-0.3% of radiogenic heat
+in the first 85 Myr of the Demo, mostly at differentiation). Now `Planet.move_material_heat`
+sets each cell's temperature from the heat of the rock and water it received: rock by its
+in-order compaction, water by its net movement (`WOW.move_heat_with_material`; run_case.py
+`--keep-cell-temperature` restores the old behaviour). The mixing of dissolved species
+between pore water and the ocean moves no heat: with the default well-mixed water, moving
+heat with it would amount to infinitely fast hydrothermal circulation through the whole
+interior (it cooled the rock under the ocean by up to 45 K by 85 Myr). Heat transport by
+circulating water is to be added as its own process.
 
 ### The ocean cap destroyed heat
 `Planet.transferHeat` capped each ocean cell at 273.15 K inside the per-cell loop and added
