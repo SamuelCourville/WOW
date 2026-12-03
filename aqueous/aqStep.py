@@ -164,30 +164,15 @@ class aqStep:
                     IceComp["O"] = 8/9*mH2O_frozen
                 partial=True
             else:
-                #dT = dE / cell.Cp / cell.Mass
-                #newTemp=fp-dT
-                iceH=IceComp["H"]
-                iceO=IceComp["O"]
+                # All of the water freezes: its H and O become ice and everything else
+                # (solutes, leached or native) is rejected as impurities, which the Planet
+                # adds to the ocean below. (Previously the solutes' mass was also added to
+                # the ice as H2O and balanced by negative H and O among the impurities.)
                 frozen=True
-                if "H2O" in IceComp:
-                    IceComp["H2O"] += AqComp["H2O"]
-                else:
-                    IceComp["H2O"] = AqComp["H2O"]
-                testAdd=0
-                for i in AqComp:
-                    if not i=="H2O":
-                        IceComp["H2O"]+=AqComp[i]
-                        testAdd+=AqComp[i]
-                        AqCompNew[i]=AqComp[i]
-
-                heat = AqComp["H2O"] * IceMeltHeat
-                if "H2O" in IceComp:
-                    IceComp = aqStep.inv_refactor_water(IceComp)
-                if "H2O" in AqCompNew:
-                    AqCompNew = aqStep.inv_refactor_water(AqCompNew)
-
-                AqCompNew["H"]=-(IceComp["H"]-iceH-AqOriginal['H'])
-                AqCompNew["O"]=-(IceComp["O"]-iceO-AqOriginal['O'])
+                for el in ("H", "O"):
+                    IceComp[el] = IceComp.get(el, 0.0) + AqOriginal.get(el, 0.0)
+                AqCompNew = {el: m for el, m in AqOriginal.items() if el not in ("H", "O") and m != 0}
+                heat = (AqOriginal.get("H", 0.0) + AqOriginal.get("O", 0.0)) * IceMeltHeat
 
         return heat, frozen, partial, IceComp, AqCompNew, newTemp
 

@@ -988,18 +988,22 @@ class Planet:
         self.run_aq_jobs(aq_jobs)
         #self.check_mass_balance(k, "after decay and equilibrate")
         # swap impurities for water in another cell (eventually this needs to be updated to not be stupid)
-        ind_ocean = -1
+        # Solutes rejected by freezing water go to the ocean: its lowest ocean cell, else the
+        # mixed seafloor cell (the bottom of the ocean). With no liquid left they stay in the
+        # ice, in the lowest ice cell (the freezing front).
         if iceImp:
-            for i in range(0, self.nr):
-                if self.grid[k,i].Celltype==cellTypes.FLUID:
-                    ind_ocean=i
-                    break
-            if ind_ocean==-1:
-                ind_ocean=self.nr-1
-                diagnostics.warn("impurities_no_ocean",
-                                 "ice rejected impurities but there is no fluid cell; adding them to the top cell",
-                                 impurities={k: float(v) for k, v in iceImp.items()})
-            self.grid[k,ind_ocean].AqComp, iceImp = matTrans.AddImpurities(self.grid[k,ind_ocean].AqComp, iceImp)
+            types = [self.grid[k,i].Celltype for i in range(self.nr)]
+            target = next((i for i in range(self.nr) if types[i]==cellTypes.FLUID), None)
+            if target is None:
+                target = next((i for i in range(self.nr) if types[i]==cellTypes.MIXED), None)
+            if target is not None:
+                self.grid[k,target].AqComp, iceImp = matTrans.AddImpurities(self.grid[k,target].AqComp, iceImp)
+            else:
+                target = next((i for i in range(self.nr) if types[i]==cellTypes.ICE), self.nr-1)
+                diagnostics.warn("impurities_into_ice",
+                                 f"freezing water rejected solutes but no liquid water is left; they stay in the ice of cell {target}",
+                                 impurities={e: float(v) for e, v in iceImp.items()})
+                self.grid[k,target].IceComp, iceImp = matTrans.AddImpurities(self.grid[k,target].IceComp, iceImp)
 
         #self.check_mass_balance(k, "after add impurities to "+str(ind_ocean))
 

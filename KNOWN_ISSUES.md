@@ -132,7 +132,27 @@ initial brine is pushed up into the ocean.
 - Insoluble organic matter is carried but never reacts (`organicBreakdown` in
   `rock/rockEquil.py:12` is not called).
 
+### The seafloor cell freezes and melts all at once
+Pore water in rock and MIXED cells freezes all at once (`aqStep.simple_freeze`) and the ice
+of an undifferentiated (rock + ice) cell melts all at once above 273.15 K
+(`callIceEquil`), with latent heat kept in buffers. Near the end of the Demo history, when
+the heat reaching the seafloor is close to what the ice shell conducts away, the seafloor
+cell freezes (3.86 Gyr), melts again (4.07 Gyr) and refreezes (4.21 Gyr). Energy is
+conserved, but the switching shows as spikes in the water reservoirs. Partial freezing
+(as `freeze_complex` does for ocean cells) would smooth it. A frozen seafloor cell is
+classified UNDIFF (rock + ice), so `squishRocks` no longer moves its rock.
+
 ## Fixed
+
+### Freezing an ocean cell completely made fake ice and negative impurities
+When the last of an ocean cell's water froze (`aqStep.freeze_complex`), the mass of its
+solutes was added to the ice as H2O as well as rejected as impurities, balanced by negative
+H and O among the impurities, which then removed real water from the ocean cell receiving
+them (2.9e16 kg over a Demo history, six times). When no ocean cell was left, the
+impurities, negative water included, went into the top (surface) cell. Now the ice gets the
+cell's H and O and everything else is rejected; impurities go to the lowest ocean cell,
+else the MIXED seafloor cell, else they stay in the ice at the freezing front (warning
+`impurities_into_ice`).
 
 ### Pore water stored as rock in cells between Perple_X grid cells
 Only every `PressStep`-th cell runs Perple_X; the cells in between copy its mineral list.
