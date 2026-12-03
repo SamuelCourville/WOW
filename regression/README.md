@@ -9,7 +9,8 @@ limits with leaching off (5f4106e), inert organic matter in the rock (865c10e), 
 Demo rock's N set to the Ceres paper's CI value, 0.271 wt%, and the NH3 redox seed for EQ3/6 (fixes the
 EQ6 "critical redox instability" failures), and the looser EQ3/6 trigger with the
 leaching ledger code (3db71b7), and water-rock leaching on by default with W:R = 1 and all Cl
-starting in the rock (5bf45c4). Regenerated Dec 2026 after
+starting in the rock (5bf45c4), and EQ3/6 run at 0 °C (08051f1) for water between 263 K and 0 °C
+(previously skipped; this changes only aqueous outputs in this case). Regenerated Dec 2026 after
 review of full-history comparisons. Earlier references are in git history:
 pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine
 at 621a783, radioisotopes at bd6d885. It is:
