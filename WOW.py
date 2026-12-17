@@ -104,6 +104,22 @@ def water_expansivity(T):
 # scheme, consistent only for equal cell thicknesses)
 conduction_scheme = "finite_volume"
 
+# Time step (thermal/thermalConduction.py): early_time_step_myr before 5 Myr, then the
+# explicit scheme's stability limit (cell thickness^2 / diffusivity / 3) times
+# time_step_factor. The finite-volume scheme is implicit, so the factor can be above 1; the
+# limit scales with cell thickness^2, so to keep nr = 50's steps at nr = 100 use 4. None:
+# the original 0.1 Myr.
+early_time_step_myr = None
+time_step_factor = 1.0
+
+# Perple_X input noise (rock/perplex.py), to measure how the model amplifies MEEMUM's
+# numerical noise: with a seed (integer), every temperature, pressure and element amount
+# sent to MEEMUM is multiplied by 1 + perplex_noise * u, u uniform in [-1, 1]. The u depend
+# only on the seed and the inputs, so a run is reproducible for any number of workers.
+# None: off.
+perplex_noise_seed = None
+perplex_noise = 1e-12
+
 # Heat moves with material when matTrans.differentiate moves rock and water between cells
 # (Planet.move_material_heat): each cell's temperature is set from the heat of what it
 # received. Only net movement of rock and water carries heat; the mixing of dissolved
@@ -1415,7 +1431,8 @@ class Planet:
             T_mid = 0.5*(temp[n-2]+temp2[n-2])
             F_surf = 4*np.pi*bot.Bot**2 * 0.5*(Tcond[n-2]+Tcond[n-1]) * (T_mid-temp[n-1]) / dist * dtime
         else:
-            dtime = ThermalConduction.timeStep(Cp, Tcond, rho, Rs, self.times[k])
+            dtime = ThermalConduction.timeStep(Cp, Tcond, rho, Rs, self.times[k],
+                                                early_time_step_myr, time_step_factor)
             Tops = np.array([self.grid[k,i].Top for i in range(n)])
             K_eff = self.hydrothermal_conductivity(k, Tcond) if hydrothermal else Tcond
             temp2 = ThermalConduction.finiteVolumeStep(temp, Cp, K_eff, M, Rs, Tops, dtime)

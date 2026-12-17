@@ -85,15 +85,36 @@ density allows, or the body needs porosity or denser rock. The starting radius i
 the 480 km input and then from the cells' densities.
 
 ### Results are sensitive to Perple_X's numerical noise
-MEEMUM's answer changes at the ~1e-4 level when the last digits of T or P change (its
-`optimization_precision` is 1e-4). The model amplifies this: runs that differ only in
-the last digits sent to MEEMUM differ by up to ±23 K in interior temperature (RMS ~3 K)
-over a full history, and whether the Demo case still has an ocean at 4.567 Gyr flips
-between such runs. Conclusions that depend on details at this level should be checked
-with several runs or perturbed inputs. Note: perturbing only the initial temperature by
-1e-9 K does not reproduce this noise (the difference is damped out, before and after the
-Dec 2026 property fix); the sensitivity shows when every MEEMUM call's input changes in
-the last digits. Measured noise (60–2000 Myr, rock cells): mean ~0 K, RMS ~4.6 K.
+MEEMUM's answer changes at the ~1e-4 level when the last digits of its input change (its
+`optimization_precision` is 1e-4). Measured with six full Demo histories (nr = 50,
+PressStep 10; the default run and run_case.py `--perplex-noise-seed` 1-5, inputs changed by
+~1e-12), 17 Dec 2026:
+
+| Result | Mean | Range over 6 runs |
+|---|---|---|
+| First ocean cell | 59.5 Myr | same step in all |
+| Peak temperature (centre) | 848.6 K | 0.8 K |
+| Time of the peak | 1,712 Myr | 83 Myr |
+| Centre at 2 Gyr | 816 K | 28 K |
+| Centre today | 466.7 K | 2.6 K |
+| Ocean today | 22.2 km (1 cell) | 0.03 km |
+| Ice shell today | 101.6 km | 0.09 km |
+
+All six keep an ocean to the present (before the Dec 2026 energy fixes this flipped between
+runs). Differences between pairs of runs in rock cells: RMS 0.3 K at 200-500 Myr, 7.0 K (max
+72 K) at 0.5-2 Gyr, 2.5 K after 2 Gyr. This is the noise of one setup only; it says nothing
+about errors from resolution or time step.
+
+**Most of the 1.7-2.2 Gyr spread comes from the re-equilibration threshold.** Rock
+re-equilibrates only after warming 15 K (`TempStep`) since the last time. Perple_X grid cell
+10 (whose minerals cells 11-19 copy) peaks within ~2 K of its last trigger, ~805 K. In four
+runs it got there (1.65-1.68 Gyr); in seeds 2 and 5 it peaked at 803.3 and 803.9 K and never
+re-equilibrated, so the deep interior stayed up to ~40 K warmer near 1.9 Gyr. Physically the
+rock should react as it warms, not in 15 K jumps. Re-equilibrating near the temperature peak,
+or a smaller `TempStep`, should remove the split (not tested).
+
+Perturbing only the initial temperature (`--perturb-temp 1e-9`) does not measure this noise
+(the difference is damped out).
 
 ### Time step jumps from 0.1 to ~5.9 Myr at 5 Myr
 `thermal/thermalConduction.py:4`: the step is fixed at 0.1 Myr before 5 Myr and set by
@@ -164,8 +185,9 @@ phyllosilicate is needed.
 `regression/test_conduction.py` checks conduction against an analytic solution (see Fixed),
 but there is no convergence study of the whole model in the number of cells, the Perple_X
 grid spacing (`PressStep`) or the time step. Perple_X
-noise (~4.6 K RMS) is comparable to several physical effects, so differences between runs
-need noise estimates (small ensembles with `--perturb-temp`) before they are interpreted.
+noise (see "Results are sensitive to Perple_X's numerical noise") is comparable to several
+physical effects at 0.5-2 Gyr, so differences between runs
+need noise estimates (small ensembles with `--perplex-noise-seed`) before they are interpreted.
 
 ### Energy budget: what it measures
 `Planet.energy_log` (20f310a; run_case.py `energy_<term>` arrays and `energy_totals`) splits

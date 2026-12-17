@@ -25,10 +25,13 @@ thermal-chemical evolution; it is not yet a predictive model of Ceres' present i
 
 ## Next steps, in priority order
 
-1. **Resolution and noise study.** Run the Demo at nr = 50 and 100 (and PressStep 10
-   vs 5, smaller time steps), plus a small ensemble with `--perturb-temp`, to see which
-   results (melting time, peak temperature, ocean lifetime and thickness, volatile
-   budgets) are robust. The ocean and ice shell are only 1-5 cells thick at nr = 50, and
+1. **Resolution and noise study.** Noise: done at nr = 50 (six full histories, 17 Dec 2026;
+   results in `KNOWN_ISSUES.md`): ocean, ice shell, peak and present temperatures are robust
+   to it; interior temperatures at ~1.7-2.2 Gyr are not (up to ~40 K at the centre), because
+   of the 15 K re-equilibration threshold. Still to do: smaller time steps
+   (`--time-step-factor`, `--early-step-myr`), PressStep 5 vs 10, TempStep, and nr = 100 (use
+   `--save-every`, and `--time-step-factor 4` to keep nr = 50's time steps). The ocean and
+   ice shell are only 1-5 cells thick at nr = 50 (the ocean today is a single cell), and
    cells joining or leaving layers cause spikes (e.g. in the hydrothermal Nusselt number).
 2. **A Ceres-consistent setup.** The Demo body starts at 517 km and 1,620 kg/m^3
    (Ceres: ~470 km, 2,160 kg/m^3): its CI-like composition holds more water than Ceres'

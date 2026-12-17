@@ -14,8 +14,10 @@ Each call runs in its own working directory (a pool of them, so calls can run in
 parallel). Data files are linked there under short names, which also avoids
 Perple_X's 100-character limit on file paths.
 """
+import hashlib
 import os
 import queue
+import random
 import re
 import subprocess
 import threading
@@ -42,6 +44,23 @@ def format_number(x):
         which rounds the last digits.)
     """
     return repr(float(x))
+
+
+def add_input_noise(comp, P_kbar, T_C):
+    """
+        The inputs with their last digits changed (see WOW.perplex_noise_seed); unchanged
+        if no seed is set. The random numbers are seeded by the seed and the inputs.
+    """
+    seed = WOW.perplex_noise_seed
+    if seed is None:
+        return comp, P_kbar, T_C
+    text = repr((int(seed), float(P_kbar), float(T_C), [(el, float(v)) for el, v in comp.items()]))
+    rng = random.Random(int.from_bytes(hashlib.sha256(text.encode()).digest()[:8], "big"))
+
+    def f():
+        return 1.0 + WOW.perplex_noise * rng.uniform(-1.0, 1.0)
+    T_K = (T_C + 273.15) * f()
+    return {el: v * f() for el, v in comp.items()}, P_kbar * f(), T_K - 273.15
 
 
 # ----------------------------------------------------------------------------
@@ -287,7 +306,8 @@ def equilibrate(comp, P_kbar, T_C):
         (it may be overwritten by a later call).
     """
     with workdir() as wd:
-        lines, out_file = run_meemum(comp, P_kbar, T_C, wd)
+        # (the noise goes only to MEEMUM; Bulk_rs keeps the unperturbed composition)
+        lines, out_file = run_meemum(*add_input_noise(comp, P_kbar, T_C), wd)
         try:
             rows, names = parse_meemum(lines, comp)
         except (ValueError, IndexError):

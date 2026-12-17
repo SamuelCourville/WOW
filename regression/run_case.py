@@ -163,11 +163,17 @@ def _plain(v):
 
 
 def save(planet, nrows, out, meta):
+    """
+    Save the steps still in memory (all of them unless --save-every dropped some). Arrays
+    have one row per saved step (its time in "times", its number in "steps"), except
+    energy_<term>, which always has every completed step.
+    """
     os.makedirs(out, exist_ok=True)
-    arrs = {"times": np.asarray(planet.times[:nrows], dtype=float)}
+    rows = [j for j in range(nrows) if planet.grid[j, 0] is not None]
+    arrs = {"times": np.asarray(planet.times, dtype=float)[rows], "steps": np.array(rows)}
     for att in SCALARS:
-        a = np.full((nrows, planet.nr), np.nan)
-        for j in range(nrows):
+        a = np.full((len(rows), planet.nr), np.nan)
+        for n, j in enumerate(rows):
             for i in range(planet.nr):
                 v = getattr(planet.grid[j, i], att)
                 # cell.pH holds EQ6's whole reaction-path array; keep the end state
@@ -175,13 +181,13 @@ def save(planet, nrows, out, meta):
                     v = np.asarray(v).ravel()
                     v = v[-1] if v.size else np.nan
                 try:
-                    a[j, i] = float(v)
+                    a[n, i] = float(v)
                 except (TypeError, ValueError):
                     pass
         arrs[att] = a
     # total mass of each element (rock + water + ice, all cells) at every step
     # (leached "<el>_lch" amounts count with their element; organic entries stay separate)
-    els = sorted({WOW.base_element(e) for j in range(nrows) for i in range(planet.nr)
+    els = sorted({WOW.base_element(e) for j in rows for i in range(planet.nr)
                   for res in (planet.grid[j, i].RockComp, planet.grid[j, i].AqComp, planet.grid[j, i].IceComp)
                   for e in res})
     for e in els:
@@ -189,7 +195,7 @@ def save(planet, nrows, out, meta):
                                              for i in range(planet.nr)
                                              for res in (planet.grid[j, i].RockComp, planet.grid[j, i].AqComp,
                                                          planet.grid[j, i].IceComp))
-                                         for j in range(nrows)])
+                                         for j in rows])
     meta["eq36_triggers"] = dict(WOW.eq36_trigger_counts)
     meta["eq36_skips"] = dict(WOW.eq36_skip_counts)
     # energy budget of every step (J; Planet.energy_log): arrays energy_<term> (one value
@@ -206,20 +212,33 @@ def save(planet, nrows, out, meta):
     np.savez_compressed(os.path.join(out, "scalars.npz"), **arrs)
 
     dicts = {att: [[_plain(getattr(planet.grid[j, i], att))
-                    for i in range(planet.nr)] for j in range(nrows)]
+                    for i in range(planet.nr)] for j in rows]
              for att in DICTS}
     dicts["RockPhases"] = [[_plain(list(planet.grid[j, i].RockPhases))
-                            for i in range(planet.nr)] for j in range(nrows)]
+                            for i in range(planet.nr)] for j in rows]
     dicts["RockPhaseWt"] = [[[_plain(d.get("wt%", np.nan)) if isinstance(d, dict) else np.nan
                               for d in planet.grid[j, i].RockPhaseDat]
-                             for i in range(planet.nr)] for j in range(nrows)]
+                             for i in range(planet.nr)] for j in rows]
     dicts["pH_path"] = [[_plain(np.atleast_1d(planet.grid[j, i].pH))
-                         for i in range(planet.nr)] for j in range(nrows)]
+                         for i in range(planet.nr)] for j in rows]
     with gzip.open(os.path.join(out, "dicts.pkl.gz"), "wb") as f:
         pickle.dump(dicts, f, protocol=4)
 
     with open(os.path.join(out, "meta.json"), "w") as f:
         json.dump(meta, f, indent=2)
+
+
+def step_summary(planet, k):
+    """Headline values at step k, kept for every step whatever --save-every is"""
+    cells = [planet.grid[k, i] for i in range(planet.nr)]
+
+    def thickness(ctype):
+        return float(sum(c.Top - c.Bot for c in cells if c.Celltype == ctype)) / 1e3
+    return {"t_end_myr": float(planet.times[k] / YR / 1e6), "Tcentre": float(cells[0].Temp),
+            "ocean_km": thickness(WOW.cellTypes.FLUID), "ice_km": thickness(WOW.cellTypes.ICE),
+            "n_mixed": sum(c.Celltype == WOW.cellTypes.MIXED for c in cells),
+            "water_kg": float(sum(c.getWaterMass() for c in cells)),
+            "radius_km": float(cells[-1].Top) / 1e3}
 
 
 def main():
@@ -263,7 +282,24 @@ def main():
                    help="fraction of the rock's C in inert organic matter (0 = none)")
     p.add_argument("--perturb-temp", type=float, default=0.0,
                    help="add this (K) to the initial temperature, e.g. 1e-9 to measure numerical noise")
+    p.add_argument("--perplex-noise-seed", type=int, default=None,
+                   help="change the last digits of every Perple_X input, with this random seed, to "
+                        "measure the model's noise (default: off)")
+    p.add_argument("--perplex-noise", type=float, default=WOW.perplex_noise,
+                   help="relative size of that change")
+    p.add_argument("--time-step-factor", type=float, default=1.0,
+                   help="multiply the time step after 5 Myr (it scales with cell thickness^2: 4 at "
+                        "nr=100 keeps about the steps of nr=50)")
+    p.add_argument("--early-step-myr", type=float, default=None,
+                   help="time step before 5 Myr (default 0.1 Myr)")
+    p.add_argument("--save-every", type=int, default=1,
+                   help="keep and save only every Nth step (and the last), to limit memory; "
+                        "meta.json's step_log and the energy budget keep every step")
     args = p.parse_args()
+    if args.save_every < 1:
+        p.error("--save-every must be at least 1")
+    if args.time_step_factor <= 0 or (args.early_step_myr is not None and args.early_step_myr <= 0):
+        p.error("time steps must be positive")
 
     diagnostics.reset()
     WOW.pore_mixing_timescale_yr = args.mixing_timescale
@@ -272,6 +308,10 @@ def main():
     WOW.move_heat_with_material = not args.keep_cell_temperature
     WOW.conduction_scheme = "legacy" if args.legacy_conduction else "finite_volume"
     WOW.hydrothermal = not args.no_hydrothermal
+    WOW.perplex_noise_seed = args.perplex_noise_seed
+    WOW.perplex_noise = args.perplex_noise
+    WOW.time_step_factor = args.time_step_factor
+    WOW.early_time_step_myr = args.early_step_myr
     if args.permeability is not None:
         WOW.hydrothermal_params["permeability"] = args.permeability
     planet = build_demo(args.nr, args.steps + 1, args.temp_step,
@@ -299,6 +339,7 @@ def main():
                 "eq36_wall_s": TIMERS["eq36_wall"][1] - c0["eq36_wall"][1],
                 "n_fluid": int(sum(planet.grid[k + 1, i].Celltype == 2
                                    for i in range(planet.nr))),
+                **step_summary(planet, k + 1),
                 "Tmax": float(max(planet.grid[k + 1, i].Temp
                                   for i in range(planet.nr))),
                 "hydro_layers": [[int(a), int(b), float(ra), float(nu)]
@@ -309,6 +350,9 @@ def main():
                   f"perplex={s['perplex_calls']:2d}/{s['perplex_s']:5.1f}s  "
                   f"eq36={s['eq36_calls']:3d}/{s['eq36_wall_s']:5.1f}s  "
                   f"fluid={s['n_fluid']:3d}  Tmax={s['Tmax']:7.1f}", flush=True)
+            # step k is finished and the model only looks at steps k+1 and k+2 from here on
+            if k % args.save_every != 0:
+                planet.grid[k, :] = None
             k += 1
     except BaseException as e:  # keep partial output for crash diagnosis
         status, err = "crashed", traceback.format_exc()

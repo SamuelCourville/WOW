@@ -35,6 +35,21 @@ To compare full histories visually (e.g. before replacing the reference):
 ../.venv/bin/python regression/compare_figures.py --out FIGDIR old_run:Old new_run:New
 ```
 
+## Options for noise, time-step and resolution studies
+
+All are off by default (the reference and a full Demo history are then bit-identical to
+before they were added).
+
+- `--perplex-noise-seed N`: changes the last digits of every Perple_X input (relative size
+  `--perplex-noise`, 1e-12), reproducibly for each seed. Several seeds measure the noise.
+- `--time-step-factor F`, `--early-step-myr X`: time step after and before 5 Myr. The default
+  step scales with cell thickness^2; F = 4 at nr = 100 keeps about nr = 50's steps.
+- `--save-every N`: keeps and saves every Nth step only (`steps` in `scalars.npz` has their
+  numbers). `step_log` in `meta.json` keeps headline values for every step.
+
+The 200-step reference ends at ~125 Myr and contains no Perple_X reaction heat, so check
+changes that should not alter results on a full history too.
+
 ## Conduction test
 
 ```bash

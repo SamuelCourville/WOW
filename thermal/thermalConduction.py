@@ -12,14 +12,19 @@ class ThermalConduction:
         DT = np.min(DR**2/alpha/3)
         return DT
 
-    def timeStep(Cp, K, rho, Rads, timeC):
+    def timeStep(Cp, K, rho, Rads, timeC, early_myr=None, factor=1.0):
         '''
-            Length of the next time step (s), from the cell thicknesses (unchanged from the
-            original scheme so that time steps do not depend on the conduction scheme)
+            Length of the next time step (s), from the cell thicknesses (by default unchanged
+            from the original scheme so that time steps do not depend on the conduction scheme)
+                early_myr - step before 5 Myr (Myr; None = the original 0.1 Myr)
+                factor - multiplies the step after 5 Myr
         '''
         DR = np.diff(Rads, append=0)
         DR[-1] = DR[-2]
-        return ThermalConduction.calcStep(Cp, K, rho, DR, timeC)
+        dt = ThermalConduction.calcStep(Cp, K, rho, DR, timeC)
+        if timeC < 5*3.1558e+13:  # calcStep's fixed early step
+            return dt if early_myr is None else early_myr*3.1558e+13
+        return dt*factor
 
     def finiteVolumeStep(T, Cp, K, mass, bot, top, dt):
         '''
