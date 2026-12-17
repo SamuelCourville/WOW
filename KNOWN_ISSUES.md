@@ -110,8 +110,29 @@ re-equilibrates only after warming 15 K (`TempStep`) since the last time. Perple
 10 (whose minerals cells 11-19 copy) peaks within ~2 K of its last trigger, ~805 K. In four
 runs it got there (1.65-1.68 Gyr); in seeds 2 and 5 it peaked at 803.3 and 803.9 K and never
 re-equilibrated, so the deep interior stayed up to ~40 K warmer near 1.9 Gyr. Physically the
-rock should react as it warms, not in 15 K jumps. Re-equilibrating near the temperature peak,
-or a smaller `TempStep`, should remove the split (not tested).
+rock should react as it warms, not in 15 K jumps. A smaller `TempStep` alone does not make the
+results robust: see the next entry.
+
+### Whole crust cells melt and sink at once (sensitive to noise)
+The outer cells start as undifferentiated rock and ice. When one melts, its rock sinks onto the
+seafloor in one step. Cells 44-46 do this within a few Myr of each other at ~780-835 Myr in
+every run. Whether cell 47 follows is a near miss. With `--temp-step 5` (17 Dec 2026) it melted
+in the default run and noise seed 5 (783-785 Myr) but not in seed 2 (peak 256.9 K); with the
+15 K default it never melted in six runs, but came within ~3 K (269.8 K) in one. One more crust
+cell puts the seafloor one cell higher for the rest of the history:
+
+| 5 K runs | default, seed 5 (47 sinks) | seed 2 (47 stays) |
+|---|---|---|
+| Ocean at 1-2 Gyr | 82 km | 100 km |
+| Ocean at 4 Gyr | 21.9 km | 43.0 km |
+| Ocean today | 21.9 km | 22.2 km |
+| Peak temperature | 851, 854 K | 838 K |
+| Centre today | 484 K | 468 K |
+
+So at nr = 50 the ocean's thickness over time is uncertain by ~20 km (one cell) and the centre
+today by ~16 K, whatever the trigger. Runs at 5 K take ~1.7 times as long. Seed 2 at 5 K ends
+close to the 15 K runs (RMS 2 K after 2.2 Gyr). Not yet tested: finer cells near the crust and
+seafloor, or melting and sinking of part of a cell.
 
 Perturbing only the initial temperature (`--perturb-temp 1e-9`) does not measure this noise
 (the difference is damped out).
