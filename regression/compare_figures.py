@@ -80,9 +80,22 @@ def interp_rows(t_src, a_src, t_dst, nearest=False):
 
 
 def layer_thickness(run, ctype):
+    """Thickness (km) of cells of one type; for the ocean (2) and ice (4), an ocean cell
+       holding ice (the ice-water interface) counts in both, split by volume"""
     s = run["s"]
     th = (s["Top"] - s["Bot"]) / 1e3
-    return np.where(s["Celltype"] == ctype, th, 0).sum(axis=1)
+    out = np.where(s["Celltype"] == ctype, th, 0.0)
+    if ctype in (2, 4) and "IceComp" in run["d"] and "AqComp" in run["d"]:
+        def mass(c):
+            return sum(v for v in c.values() if isinstance(v, (int, float)) and v > 0) if c else 0.0
+        fluid = s["Celltype"] == 2
+        f = np.zeros_like(th)
+        for j, i in zip(*np.nonzero(fluid)):
+            vw = mass(run["d"]["AqComp"][j][i]) / 1000.0
+            vi = mass(run["d"]["IceComp"][j][i]) / 917.0
+            f[j, i] = vi / (vw + vi) if vw + vi > 0 else 0.0
+        out = np.where(fluid, th * (1 - f), out) if ctype == 2 else out + np.where(fluid, th * f, 0.0)
+    return out.sum(axis=1)
 
 
 def central_phases(run, cell=0):

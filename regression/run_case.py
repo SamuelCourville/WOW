@@ -228,14 +228,32 @@ def save(planet, nrows, out, meta):
         json.dump(meta, f, indent=2)
 
 
+def ice_volume_fraction(water_kg, ice_kg):
+    """Volume fraction of ice in a cell's water plus ice (densities 1000 and 917 kg/m3)"""
+    vw, vi = max(water_kg, 0.0) / 1000.0, max(ice_kg, 0.0) / 917.0
+    return vi / (vw + vi) if vw + vi > 0 else 0.0
+
+
 def step_summary(planet, k):
     """Headline values at step k, kept for every step whatever --save-every is"""
     cells = [planet.grid[k, i] for i in range(planet.nr)]
 
     def thickness(ctype):
         return float(sum(c.Top - c.Bot for c in cells if c.Celltype == ctype)) / 1e3
+
+    # ocean cells holding ice (the ice-water interface) split by volume
+    liquid = ice = 0.0
+    for c in cells:
+        th = (c.Top - c.Bot) / 1e3
+        if c.Celltype == WOW.cellTypes.FLUID:
+            f = ice_volume_fraction(c.getWaterMass(), c.getIceMass())
+            liquid += th * (1 - f)
+            ice += th * f
+        elif c.Celltype == WOW.cellTypes.ICE:
+            ice += th
     return {"t_end_myr": float(planet.times[k] / YR / 1e6), "Tcentre": float(cells[0].Temp),
             "ocean_km": thickness(WOW.cellTypes.FLUID), "ice_km": thickness(WOW.cellTypes.ICE),
+            "ocean_liquid_km": liquid, "ice_total_km": ice,
             "n_mixed": sum(c.Celltype == WOW.cellTypes.MIXED for c in cells),
             "water_kg": float(sum(c.getWaterMass() for c in cells)),
             "radius_km": float(cells[-1].Top) / 1e3}
