@@ -29,7 +29,7 @@ thermal-chemical evolution; it is not yet a predictive model of Ceres' present i
 ## Next steps, in priority order
 
 1. **Resolution and time-step study.** Noise and nr = 100: done (results in
-   `KNOWN_ISSUES.md`; the noise runs predate the ice-water interface change, 52e0a1f). With the
+   `KNOWN_ISSUES.md`, both redone with the ice-water interface, 52e0a1f). With the
    interface, nr = 100 agrees with nr = 50 within ~4 K from 3 Gyr on; the ice shell grows in
    pulses of about a cell (see `KNOWN_ISSUES.md`). Next: smaller time steps
    (`--time-step-factor`, `--early-step-myr`) and PressStep alone.

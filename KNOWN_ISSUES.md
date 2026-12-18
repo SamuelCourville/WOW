@@ -88,27 +88,32 @@ the 480 km input and then from the cells' densities.
 MEEMUM's answer changes at the ~1e-4 level when the last digits of its input change (its
 `optimization_precision` is 1e-4). Measured with three full Demo histories (nr = 50,
 PressStep 10; the default run and run_case.py `--perplex-noise-seed` 2 and 5, inputs changed
-by ~1e-12), with the melting-debt fix (f5c967f), 18 Dec 2026:
+by ~1e-12), with the ice-water interface (52e0a1f), 18 Dec 2026:
 
 | Result | Mean | Range over 3 runs |
 |---|---|---|
 | First ocean cell | 59.5 Myr | same step in all |
-| Peak temperature (centre) | 810.2 K | 1.1 K |
-| Time of the peak | 1,720 Myr | 7 Myr |
-| Centre at 2 Gyr | 785.3 K | 0.7 K |
-| Centre today | 441.2 K | 0.25 K |
-| Ocean today | 44.8 km | 0.03 km |
-| Ice shell today | 79.6 km | 0.02 km |
+| Peak temperature (centre) | 809.1 K | 1.3 K |
+| Time of the peak | 1,676 Myr | 122 Myr (see below) |
+| Centre at 2 / 3 / 4 Gyr | 780 / 610 / 483 K | 8.4 / 3.5 / 2.1 K |
+| Centre today | 435.2 K | 1.5 K |
+| Liquid ocean today | 41.7 km | 0.7 km |
+| Ice shell today | 81.8 km | 0.4 km |
+| Ice shell passes 5 km | 2,236 Myr | 11 Myr |
 
-The ocean freezes in the same one-cell steps in all three runs, within ~10-60 Myr of each
-other. Seeds 2 and 5 are the two that diverged most before the fix: then (six runs, 17 Dec
-2026) the centre at 2 Gyr varied by 28 K, because Perple_X grid cell 10 peaked just under
-its next 15 K re-equilibration trigger (~805 K) in those two runs and the deep interior
-stayed up to ~40 K warmer. With the fix that split is gone, but the trigger is still a
-threshold: rock re-equilibrates only after warming 15 K (`TempStep`), not continuously, so
-a run that peaks near a trigger can still split. This is the noise of one setup only; for
-resolution see "Verification: resolution and time step". These runs predate the ice-water
-interface change (52e0a1f) and were not repeated after it.
+Before ~2 Gyr the runs differ much more than these single times show: the centre cools by
+20-45 K in sudden dips (probably Perple_X re-equilibrations that absorb heat; not checked) at ~1.0, ~1.4 and
+~1.55-1.7 Gyr, and the dips come up to ~100 Myr earlier or later from run to run, so at a
+given time the centre differs by up to 37 K (before 1 Gyr), 42 K (1-1.4 Gyr) and 51 K
+(at 1.71 Gyr, where seed 5 is in a dip and the others at their peak). The spread is 8 K at
+2 Gyr and at most 4 K from 2.5 Gyr on. The peak's value is robust, its time is not (seed 5
+peaks at 1,599 Myr, before its last dip; the others at ~1,710 Myr, after it). Rock
+re-equilibrates only after warming 15 K (`TempStep`), not continuously, which is what makes
+the dips sudden, if they are reactions. Before the melting-debt fix (f5c967f) seeds 2 and 5 split for good (28 K
+at 2 Gyr).
+
+This is the noise of one setup only; for resolution see "Verification: resolution and time
+step", whose nr = 50 against nr = 100 differences (e.g. 1.3 K today) are about this size.
 
 Perturbing only the initial temperature (`--perturb-temp 1e-9`) does not measure this noise
 (the difference is damped out).
