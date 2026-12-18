@@ -644,6 +644,9 @@ class gridCell:
                 self.Celltype=cellTypes.FLUID
                 self.energy_terms["latent_melt"] -= heat
                 self.latentHeat+=heat
+                # the heat above the melting point goes into the melting
+                C = self.Mass*self.Cp
+                self.Temp = 273.15 + self.pay_latent((self.Temp-273.15)*C)/C
                 self.lastEquil=0
 
         # Rock cell uses perplex equilibration (a MIXED seafloor cell too: its rock and all of
@@ -722,6 +725,9 @@ class gridCell:
                 self.Celltype=cellTypes.ROCK
                 self.energy_terms["latent_melt"] -= heat
                 self.latentHeat+=heat
+                # the heat above the melting point goes into the melting
+                C = self.Mass*self.Cp
+                self.Temp = 273.15 + self.pay_latent((self.Temp-273.15)*C)/C
                 self.lastEquil=0
 
         #if self.Celltype==cellTypes.IGNORE:
@@ -761,6 +767,12 @@ class gridCell:
             self.Temp+=self.HtoAdd/self.Cp/self.Mass
             self.HtoAdd=0
         return
+
+    def pay_latent(self, Q):
+        """Use heat Q (J, >= 0) to pay the cell's latentHeat; returns what is left"""
+        paid = min(Q, max(self.latentHeat, 0.0))
+        self.latentHeat -= paid
+        return Q - paid
 
     def mixed_phase_change(self):
         """
@@ -1497,8 +1509,11 @@ class Planet:
             if cell.Celltype in (cellTypes.FLUID, cellTypes.MIXED) and cell.Temp>273.15:
                 Q = (cell.Temp-273.15)*cell.Mass*cell.Cp
                 cell.Temp = 273.15
+                # heat first pays what each cell still owes for melting or reactions
+                Q = cell.pay_latent(Q)
                 up = self.grid[k,i+1]
                 if i+1 < self.nr-1:
+                    Q = up.pay_latent(Q)
                     up.Temp += Q/(up.Mass*up.Cp)
                 else:
                     self.energy_step["surface_ocean_cap"] -= Q
