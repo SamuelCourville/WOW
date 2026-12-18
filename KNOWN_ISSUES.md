@@ -86,56 +86,39 @@ the 480 km input and then from the cells' densities.
 
 ### Results are sensitive to Perple_X's numerical noise
 MEEMUM's answer changes at the ~1e-4 level when the last digits of its input change (its
-`optimization_precision` is 1e-4). Measured with six full Demo histories (nr = 50,
-PressStep 10; the default run and run_case.py `--perplex-noise-seed` 1-5, inputs changed by
-~1e-12), 17 Dec 2026:
+`optimization_precision` is 1e-4). Measured with three full Demo histories (nr = 50,
+PressStep 10; the default run and run_case.py `--perplex-noise-seed` 2 and 5, inputs changed
+by ~1e-12), with the melting-debt fix (f5c967f), 18 Dec 2026:
 
-| Result | Mean | Range over 6 runs |
+| Result | Mean | Range over 3 runs |
 |---|---|---|
 | First ocean cell | 59.5 Myr | same step in all |
-| Peak temperature (centre) | 848.6 K | 0.8 K |
-| Time of the peak | 1,712 Myr | 83 Myr |
-| Centre at 2 Gyr | 816 K | 28 K |
-| Centre today | 466.7 K | 2.6 K |
-| Ocean today | 22.2 km (1 cell) | 0.03 km |
-| Ice shell today | 101.6 km | 0.09 km |
+| Peak temperature (centre) | 810.2 K | 1.1 K |
+| Time of the peak | 1,720 Myr | 7 Myr |
+| Centre at 2 Gyr | 785.3 K | 0.7 K |
+| Centre today | 441.2 K | 0.25 K |
+| Ocean today | 44.8 km | 0.03 km |
+| Ice shell today | 79.6 km | 0.02 km |
 
-All six keep an ocean to the present (before the Dec 2026 energy fixes this flipped between
-runs). Differences between pairs of runs in rock cells: RMS 0.3 K at 200-500 Myr, 7.0 K (max
-72 K) at 0.5-2 Gyr, 2.5 K after 2 Gyr. This is the noise of one setup only; it says nothing
-about errors from resolution or time step.
-
-**Most of the 1.7-2.2 Gyr spread comes from the re-equilibration threshold.** Rock
-re-equilibrates only after warming 15 K (`TempStep`) since the last time. Perple_X grid cell
-10 (whose minerals cells 11-19 copy) peaks within ~2 K of its last trigger, ~805 K. In four
-runs it got there (1.65-1.68 Gyr); in seeds 2 and 5 it peaked at 803.3 and 803.9 K and never
-re-equilibrated, so the deep interior stayed up to ~40 K warmer near 1.9 Gyr. Physically the
-rock should react as it warms, not in 15 K jumps. A smaller `TempStep` alone does not make the
-results robust: see the next entry.
-
-### Whole crust cells melt and sink at once (sensitive to noise)
-The outer cells start as undifferentiated rock and ice. When one melts, its rock sinks onto the
-seafloor in one step. Cells 44-46 do this within a few Myr of each other at ~780-835 Myr in
-every run. Whether cell 47 follows is a near miss. With `--temp-step 5` (17 Dec 2026) it melted
-in the default run and noise seed 5 (783-785 Myr) but not in seed 2 (peak 256.9 K); with the
-15 K default it never melted in six runs, but came within ~3 K (269.8 K) in one. One more crust
-cell puts the seafloor one cell higher for the rest of the history:
-
-| 5 K runs | default, seed 5 (47 sinks) | seed 2 (47 stays) |
-|---|---|---|
-| Ocean at 1-2 Gyr | 82 km | 100 km |
-| Ocean at 4 Gyr | 21.9 km | 43.0 km |
-| Ocean today | 21.9 km | 22.2 km |
-| Peak temperature | 851, 854 K | 838 K |
-| Centre today | 484 K | 468 K |
-
-So at nr = 50 the ocean's thickness over time is uncertain by ~20 km (one cell) and the centre
-today by ~16 K, whatever the trigger. Runs at 5 K take ~1.7 times as long. Seed 2 at 5 K ends
-close to the 15 K runs (RMS 2 K after 2.2 Gyr). Not yet tested: finer cells near the crust and
-seafloor, or melting and sinking of part of a cell.
+The ocean freezes in the same one-cell steps in all three runs, within ~10-60 Myr of each
+other. Seeds 2 and 5 are the two that diverged most before the fix: then (six runs, 17 Dec
+2026) the centre at 2 Gyr varied by 28 K, because Perple_X grid cell 10 peaked just under
+its next 15 K re-equilibration trigger (~805 K) in those two runs and the deep interior
+stayed up to ~40 K warmer. With the fix that split is gone, but the trigger is still a
+threshold: rock re-equilibrates only after warming 15 K (`TempStep`), not continuously, so
+a run that peaks near a trigger can still split. This is the noise of one setup only; for
+resolution see "Verification: resolution and time step".
 
 Perturbing only the initial temperature (`--perturb-temp 1e-9`) does not measure this noise
 (the difference is damped out).
+
+### Ocean and ice thickness are resolved only to one cell
+The ocean freezes, and the crust above it melts, one whole cell at a time, so the ocean and
+ice shell thicknesses change in steps of one cell (~19 km at nr = 50, ~9.4 km at nr = 100)
+and are uncertain by about a cell. Today: ocean 44.8 km at nr = 50 and 33.5 km at nr = 100
+(one more 9.4 km cell froze at 4.31 Gyr), ice 79.6 and 90.9 km. Temperatures converge much
+better (see "Verification"). Partial freezing of ocean cells, as for the mixed seafloor
+cell, would remove the steps.
 
 ### Time step jumps from 0.1 to ~5.9 Myr at 5 Myr
 `thermal/thermalConduction.py:4`: the step is fixed at 0.1 Myr before 5 Myr and set by
@@ -203,12 +186,24 @@ all inorganic N is forced into the water (see "Nitrogen has no solid host"); an 
 phyllosilicate is needed.
 
 ### Verification: resolution and time step
-`regression/test_conduction.py` checks conduction against an analytic solution (see Fixed),
-but there is no convergence study of the whole model in the number of cells, the Perple_X
-grid spacing (`PressStep`) or the time step. Perple_X
-noise (see "Results are sensitive to Perple_X's numerical noise") is comparable to several
-physical effects at 0.5-2 Gyr, so differences between runs
-need noise estimates (small ensembles with `--perplex-noise-seed`) before they are interpreted.
+`regression/test_conduction.py` checks conduction against an analytic solution (see Fixed).
+Whole-model resolution, with the melting-debt fix (18 Dec 2026): the Demo at nr = 100
+(PressStep 20, so Perple_X cells sit at the same depths, and `--time-step-factor 4`, so
+about nr = 50's time steps; 200,000 steps, 55 min, ends at 4,551 Myr) against nr = 50:
+
+| Result | nr = 50 | nr = 100 |
+|---|---|---|
+| First ocean cell | 59.5 Myr | 59.1 Myr |
+| Peak temperature (centre) | 809.5 K at 1,724 Myr | 808.5 K at 1,477 Myr |
+| Centre at 2 / 3 / 4 Gyr | 785 / 615 / 488 K | 781 / 616 / 490 K |
+| Centre today | 441.1 K | 443.4 K (4,551 Myr) |
+| Seafloor, undifferentiated crust today | 343 km, 51.3 km | 343 km, 51.3 km |
+| Ocean, ice today | 44.8, 79.6 km | 33.5, 90.9 km |
+
+Temperatures agree within ~5 K from 2 Gyr on; the ocean and ice differ by about a cell (see
+"Ocean and ice thickness are resolved only to one cell"). Not yet tested: smaller time steps
+(`--time-step-factor`, `--early-step-myr`) and PressStep alone. Figures:
+`regression/outputs/figs_latent_fix/` (not in git).
 
 ### Energy budget: what it measures
 `Planet.energy_log` (20f310a; run_case.py `energy_<term>` arrays and `energy_totals`) splits
@@ -220,9 +215,33 @@ being an energy change (a reaction's energy is its enthalpy, carried by latent_r
 so it is reported as `info_cp_reevaluation` and left out of `residual_total`. Whether
 latent_reaction (Perple_X enthalpy differences) captures reaction enthalpies fully is not
 checked. `latent_copied` (cells between Perple_X cells inheriting their grid cell's
-pending reaction heat per unit mass) is an approximation.
+pending reaction heat per unit mass) is an approximation. Over a full Demo history
+`info_cp_reevaluation` is ~10% of radiogenic heat, most of it at ~60 Myr when the first ocean
+cells melt at 273.15 K and their Cp rises from ~1,250 to ~4,200 J/kg/K; their temperature
+does not change, so no heat is moved, but a definition of energy as the integral of Cp dT
+would remove this term.
 
 ## Fixed
+
+### Melting was nearly free: heat skipped what cells owed for melting
+When a cell melts, the melting heat is charged as `latentHeat`, a debt that later heating
+pays before the cell warms. The ocean cap (`Planet.transferHeat`) passed each ocean cell's
+heat above 273.15 K straight to the cell above, without paying the debt of the ocean cell
+(~120 kJ/kg left unpaid after melting) or of the crust cell above it. Crust above the
+ocean therefore warmed and melted almost for free, and could be heated well above 273.15 K
+before it melted (356 -> 395 -> 448 -> 505 -> 580 K, one cell per step, at nr = 100).
+Melting at that temperature then raised Cp at fixed temperature and created energy, hidden
+in `info_cp_reevaluation` (~20x radiogenic heat per step at nr = 100). At nr = 100 the
+temperatures ran away (~1e25 K) and the run crashed at 70-82 Myr whatever the time step; at
+nr = 50 it made whole crust cells melt and sink in quick succession (e.g. a cell jumped
+from 246 to 333 K in one step at ~830 Myr). That cascade was the "crust cells melt and sink
+at once" near miss described in the previous version of this file (26be9e0). Now (f5c967f) heat first pays
+`latentHeat` (`gridCell.pay_latent`): in the ocean cap, for the ocean cell and the cell
+above, and on melting (ice to fluid, undifferentiated to rock), where heat above 273.15 K
+goes into the melting. Demo, nr = 50, today: ocean 44.8 km (was 22.2), ice 79.6 km (was
+101.6), undifferentiated crust 51.3 km (was 30.7), seafloor 343 km (was 364), centre
+441 K (was 468), peak 810 K (was 849); rock mostly 20-60 K cooler after 1 Gyr. Reference
+regenerated.
 
 ### A failed EQ6 run left an ocean cell acidic for 1.45 Gyr
 When EQ6 could not finish its reaction path, WOW kept the last completed step. In the Demo

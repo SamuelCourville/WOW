@@ -11,7 +11,8 @@ the regression baseline and tests are described in `regression/README.md`.
   radiogenic heat): conduction is finite-volume (verified against an analytic solution,
   `regression/test_conduction.py`), heat moves with material, the ocean cap passes energy,
   latent heat is charged for melting the primordial ice and for Perple_X reactions at
-  fixed composition (sensible heat no longer double-counted).
+  fixed composition (sensible heat no longer double-counted), and is paid before heat
+  warms a cell (f5c967f).
 - The Demo's free water starts as ice; the seafloor is a mixed cell that freezes
   partially; leaching (W:R = 1) is on; organic matter is inert and separate; Cl starts in
   the rock; hydrothermal convection is parameterized (default permeability 1e-16 m^2,
@@ -25,14 +26,12 @@ thermal-chemical evolution; it is not yet a predictive model of Ceres' present i
 
 ## Next steps, in priority order
 
-1. **Resolution and noise study.** Noise: done at nr = 50 (results in `KNOWN_ISSUES.md`).
-   With the 15 K trigger the ocean, ice shell, peak and present temperatures barely vary
-   between noise runs, but that is partly luck: whether one more crust cell melts and sinks at
-   ~780 Myr is a near miss, and it shifts the ocean by ~20 km and the centre today by ~16 K
-   (seen with `--temp-step 5`). Next: nr = 100 (use `--save-every`, and `--time-step-factor 4`
-   to keep nr = 50's time steps) to see whether that shrinks with cell size; then smaller time
-   steps (`--time-step-factor`, `--early-step-myr`) and PressStep. The ocean today is a single
-   cell at nr = 50.
+1. **Resolution and time-step study.** Noise and nr = 100: done, with the melting-debt
+   fix (results in `KNOWN_ISSUES.md`). Noise now changes the centre today by 0.25 K, and
+   nr = 100 agrees with nr = 50 within ~5 K after 2 Gyr; the ocean and ice shell are
+   resolved only to one cell (19 km at nr = 50). Next: smaller time steps
+   (`--time-step-factor`, `--early-step-myr`) and PressStep alone; partial freezing of
+   ocean cells (see item 9) to remove the one-cell steps.
 2. **A Ceres-consistent setup.** The Demo body starts at 517 km and 1,620 kg/m^3
    (Ceres: ~470 km, 2,160 kg/m^3): its CI-like composition holds more water than Ceres'
    density allows, unless the body has porosity or denser rock. Decide the starting
@@ -53,8 +52,9 @@ thermal-chemical evolution; it is not yet a predictive model of Ceres' present i
 7. **Brine chemistry below 0 C** (EQ3/6 runs at 0 C for 263-273 K water, nothing below
    263 K): a low-temperature Pitzer database or FREZCHEM, with salt precipitation in ice.
 8. **High-temperature water-rock chemistry** above the EQ3/6 database limits.
-9. **Rock cells' pore water freezes all at once** (`simple_freeze`); partial freezing as
-   for the mixed seafloor cell would remove the remaining all-or-nothing switching.
+9. **Rock cells' pore water (`simple_freeze`) and ocean cells freeze all at once**; partial
+   freezing as for the mixed seafloor cell would remove the remaining all-or-nothing
+   switching, including the one-cell steps in ocean and ice thickness.
 10. **Speed.** Perple_X and EQ3/6 dominate; caching or interpolating Perple_X results and
     fewer EQ3/6 calls would make parameter sweeps and ensembles cheaper.
 11. **Scope for other bodies:** tidal heating, solid-state convection in ice shells, an

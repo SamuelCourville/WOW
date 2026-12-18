@@ -15,9 +15,10 @@ the rock in cells between Perple_X cells and a mixed seafloor cell (34182df), an
 freezing of an ocean cell without fake ice (3538eb3), and the ocean cap conserving energy
 (b8cc053), heat moving with material (f919308), finite-volume conduction (dfada28), the Demo's free water starting as ice with reaction heat at
 fixed composition (a1ee91a), EQ6 failures retried with the redox seed fixed (defc102), and hydrothermal heat transport
-(17cc5b5; default permeability 1e-16 m^2, which does not convect in this case). Regenerated Dec 2026 after
+(17cc5b5; default permeability 1e-16 m^2, which does not convect in this case), and heat paying
+what cells owe for melting before it warms them (f5c967f). Regenerated 18 Dec 2026 after
 review of full-history comparisons. Earlier references are in git history:
-pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine
+before the melting fix at 26be9e0, pre-refactoring at 19fff44, native MEEMUM at bc3c8e2, property fix at 6765835, chlorine
 at 621a783, radioisotopes at bd6d885. It is:
 the Demo.ipynb configuration (CI-like Ceres, nr=50, PressStep=10, TempStep=15 K,
 start 4.5 Myr) run for 200 time steps. Any change that is not meant
