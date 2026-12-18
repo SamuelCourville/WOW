@@ -107,18 +107,22 @@ its next 15 K re-equilibration trigger (~805 K) in those two runs and the deep i
 stayed up to ~40 K warmer. With the fix that split is gone, but the trigger is still a
 threshold: rock re-equilibrates only after warming 15 K (`TempStep`), not continuously, so
 a run that peaks near a trigger can still split. This is the noise of one setup only; for
-resolution see "Verification: resolution and time step".
+resolution see "Verification: resolution and time step". These runs predate the ice-water
+interface change (52e0a1f) and were not repeated after it.
 
 Perturbing only the initial temperature (`--perturb-temp 1e-9`) does not measure this noise
 (the difference is damped out).
 
-### Ocean and ice thickness are resolved only to one cell
-The ocean freezes, and the crust above it melts, one whole cell at a time, so the ocean and
-ice shell thicknesses change in steps of one cell (~19 km at nr = 50, ~9.4 km at nr = 100)
-and are uncertain by about a cell. Today: ocean 44.8 km at nr = 50 and 33.5 km at nr = 100
-(one more 9.4 km cell froze at 4.31 Gyr), ice 79.6 and 90.9 km. Temperatures converge much
-better (see "Verification"). Partial freezing of ocean cells, as for the mixed seafloor
-cell, would remove the steps.
+### Ocean freezing pauses between cells (coarse grid)
+The ocean's top cell (the ice-water interface) freezes and melts partially, so ocean and ice
+thickness can be counted continuously from its ice and water (run_case.py `ocean_liquid_km`,
+`ice_total_km`). But conduction treats each cell as one temperature at its centre, so the
+interface sits at the centre of its cell whatever its ice fraction. In the Demo (nr = 50)
+an interface cell freezes over ~250 Myr; the next cell down then does not start to freeze
+for up to ~400 Myr, while the newly frozen cell above it cools. The ice shell therefore grows
+in pulses, and its thickness at a given time is uncertain by up to about a cell (19 km at
+nr = 50, 9.4 km at nr = 100); see "Verification". Placing the ice-water boundary inside the
+interface cell for conduction would remove the pulses.
 
 ### Time step jumps from 0.1 to ~5.9 Myr at 5 Myr
 `thermal/thermalConduction.py:4`: the step is fixed at 0.1 Myr before 5 Myr and set by
@@ -141,10 +145,12 @@ conduction (no advection of pore water or solutes, which still mix with the ocea
 `pore_mixing_timescale_yr`); layers below 0 °C or in undifferentiated material never
 convect; and porosity itself is a simple pressure law (`gridCell.collapse_porosity`).
 
-### Ocean temperature cap
-Ocean cells (and the MIXED seafloor cell) are held at 273.15 K, a stand-in for convection;
-the cap ignores the freezing-point depression computed elsewhere. Its excess heat now goes
-upward as energy (see Fixed).
+### Ocean temperature
+Each ocean (a run of FLUID cells) is held at the freezing point of its water, a stand-in
+for convection (`Planet.ocean_heat`, 52e0a1f). The freezing point (`calcFreezePoint`) is a
+rough estimate: 1.86 K per mol of all dissolved elements per kg. In the Demo the ocean is at
+267.6-271.0 K; EQ3/6 is run at 0 °C for water between 263 and 273.15 K. The ocean's heat is
+carried straight to its top cell, with no heat-flux limit.
 
 ### Simplified chemistry conversions
 - `aqStep.py:228` `calcFreezePoint`: freezing-point depression from Kf = 1.86 with every
@@ -168,7 +174,8 @@ internally. With no mixing, deep pores fill with Cl-poor dehydration water while
 initial brine is pushed up into the ocean.
 
 ### Other simplifications
-- Undifferentiated cells melt at exactly 273.15 K (`callIceEquil`, `WOW.py:1610`).
+- Undifferentiated cells melt all at once (`callIceEquil`), at 273.15 K or, if they touch an
+  ocean, at its freezing point; the melting heat is owed as latentHeat.
 - Differentiation is instantaneous (no flow-rate limit).
 - Porosity: 0.4·exp(−P/60 MPa), zero below 5% (`WOW.py:356`).
 - Insoluble organic matter is carried but never reacts (`organicBreakdown` in
@@ -187,23 +194,26 @@ phyllosilicate is needed.
 
 ### Verification: resolution and time step
 `regression/test_conduction.py` checks conduction against an analytic solution (see Fixed).
-Whole-model resolution, with the melting-debt fix (18 Dec 2026): the Demo at nr = 100
-(PressStep 20, so Perple_X cells sit at the same depths, and `--time-step-factor 4`, so
-about nr = 50's time steps; 200,000 steps, 55 min, ends at 4,551 Myr) against nr = 50:
+Whole-model resolution, with the ice-water interface (52e0a1f, 18 Dec 2026): the Demo at
+nr = 100 (PressStep 20, so Perple_X cells sit at the same depths, and `--time-step-factor 4`;
+7,873 steps, 18 min) against nr = 50:
 
 | Result | nr = 50 | nr = 100 |
 |---|---|---|
 | First ocean cell | 59.5 Myr | 59.1 Myr |
-| Peak temperature (centre) | 809.5 K at 1,724 Myr | 808.5 K at 1,477 Myr |
-| Centre at 2 / 3 / 4 Gyr | 785 / 615 / 488 K | 781 / 616 / 490 K |
-| Centre today | 441.1 K | 443.4 K (4,551 Myr) |
-| Seafloor, undifferentiated crust today | 343 km, 51.3 km | 343 km, 51.3 km |
-| Ocean, ice today | 44.8, 79.6 km | 33.5, 90.9 km |
+| Peak temperature (centre) | 808.8 K at 1,708 Myr | 801.4 K at 1,439 Myr |
+| Centre at 2 / 3 / 4 Gyr | 780 / 608 / 482 K | 760 / 604 / 480 K |
+| Centre today | 434.4 K | 433.1 K |
+| Seafloor, undifferentiated crust today | 342 km, 51.5 km | 337 km, 56.5 km |
+| Liquid ocean, ice today | 42.0, 81.6 km | 33.4, 90.7 km |
+| Ice shell starts | ~2.1 Gyr | ~1.7 Gyr |
 
-Temperatures agree within ~5 K from 2 Gyr on; the ocean and ice differ by about a cell (see
-"Ocean and ice thickness are resolved only to one cell"). Not yet tested: smaller time steps
-(`--time-step-factor`, `--early-step-myr`) and PressStep alone. Figures:
-`regression/outputs/figs_latent_fix/` (not in git).
+Temperatures agree within ~4 K from 3 Gyr on (20 K at 2 Gyr, where the peaks differ in
+timing); the ocean and ice differ by about a cell (see "Ocean freezing pauses between
+cells"). Before 52e0a1f the nr = 100 run needed 200,000 steps: its MIXED seafloor cell
+reached ~1,570 W/m/K (see `NEXT_STEPS.md`, item 2), which set the time step. Not yet tested:
+smaller time steps (`--time-step-factor`, `--early-step-myr`) and PressStep alone. Figures:
+`regression/outputs/figs_ice_interface/` (not in git).
 
 ### Energy budget: what it measures
 `Planet.energy_log` (20f310a; run_case.py `energy_<term>` arrays and `energy_totals`) splits
@@ -222,6 +232,37 @@ does not change, so no heat is moved, but a definition of energy as the integral
 would remove this term.
 
 ## Fixed
+
+### Ice was left inside the ocean; melting and freezing were counted differently
+Ocean cells froze partially (`aqStep.freeze_complex`) when below the freezing point, which
+happened only in the top ocean cell, under the cold crust. When the crust above melted and
+the ocean grew upward, that ice stayed inside the ocean, where nothing melted or moved it:
+in the Demo (nr = 50) 1,359 of 2,059 saved ocean steps had ice below the top ocean cell, up
+to 46% of a cell, for up to 2 Gyr (it was counted as ocean, and gave ocean cells heat
+capacities of 2,900-4,100 J/kg/K). Melting was all at once with the heat owed (latentHeat)
+while freezing was partial, so a cell could owe melting heat and freeze at the same time;
+interior ocean cells could also cool below the freezing point (only heat above 273.15 K
+was passed upward). Now (52e0a1f, `Planet.ocean_heat`):
+- each ocean is held at the freezing point of its water; its top cell is the ice-water
+  interface and the only ocean cell with ice. Heat above or below the freezing point in its
+  other cells, and above it in the MIXED seafloor cell, is carried up to the interface,
+  paying melting debts on the way; the interface melts ice or freezes water (by mass) to stay
+  at the freezing point and passes leftover heat to the cell above;
+- ice below the interface floats (trades places with water above it);
+- freezing rejects the solutes of the frozen water into the ocean below (before, a nearly
+  frozen cell kept a ~90% solute brine, on which EQ6 failed);
+- ice cells melt partially; ice and crust cells touching an ocean melt at its freezing point
+  (with 273.15 K, unmelted crust layers were left between water layers at nr = 100);
+- pore water in rock cells freezes and melts partially and the cell stays ROCK (before, it
+  froze all at once, the cell was taken for undifferentiated crust, and `squishRocks` lost
+  ~1% of the rock when that happened below the ocean).
+Melting debts are kept as debts (turning them into ice put ice in the newly formed ocean,
+where settling rock was then packed into cells holding ice). Demo today, nr = 50: centre
+434.4 K (was 441.1), liquid ocean 42.0 km (was 25.5 counting ice in ocean cells as ice), ice
+81.6 km (was 98.8), peak 808.8 K (was 809.5); the ice shell forms from ~2.1 Gyr instead of
+~0.5 Gyr. Early ocean pH is ~0.5 lower (10.3 against 10.8 at 100 Myr, with more dissolved C:
+3.6e-3 against 2.8e-3 by mass), probably because the seafloor rock and pore water are 2-3 K
+colder (not checked); from ~1 Gyr it is as before. Reference regenerated.
 
 ### Melting was nearly free: heat skipped what cells owed for melting
 When a cell melts, the melting heat is charged as `latentHeat`, a debt that later heating
@@ -337,8 +378,8 @@ cell freezes and melts partially at the freezing point of its water
 (`gridCell.mixed_phase_change`, called in `Planet.transferHeat` before the ocean cap): it
 freezes just enough water to warm back to the freezing point, or melts just enough ice to
 cool back to it; solutes stay in the liquid and are trapped in the ice only if all of the
-water freezes. A MIXED cell keeps its type while it holds ice. Rock cells still freeze
-their pore water all at once.
+water freezes. A MIXED cell keeps its type while it holds ice. Rock cells' pore water does
+the same since 52e0a1f.
 
 ### Freezing an ocean cell completely made fake ice and negative impurities
 When the last of an ocean cell's water froze (`aqStep.freeze_complex`), the mass of its

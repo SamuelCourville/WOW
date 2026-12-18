@@ -13,6 +13,8 @@ the regression baseline and tests are described in `regression/README.md`.
   latent heat is charged for melting the primordial ice and for Perple_X reactions at
   fixed composition (sensible heat no longer double-counted), and is paid before heat
   warms a cell (f5c967f).
+- Each ocean is held at the freezing point of its water, with one ice-water interface cell
+  at its top that freezes and melts partially; pore water in rock does the same (52e0a1f).
 - The Demo's free water starts as ice; the seafloor is a mixed cell that freezes
   partially; leaching (W:R = 1) is on; organic matter is inert and separate; Cl starts in
   the rock; hydrothermal convection is parameterized (default permeability 1e-16 m^2,
@@ -26,12 +28,11 @@ thermal-chemical evolution; it is not yet a predictive model of Ceres' present i
 
 ## Next steps, in priority order
 
-1. **Resolution and time-step study.** Noise and nr = 100: done, with the melting-debt
-   fix (results in `KNOWN_ISSUES.md`). Noise now changes the centre today by 0.25 K, and
-   nr = 100 agrees with nr = 50 within ~5 K after 2 Gyr; the ocean and ice shell are
-   resolved only to one cell (19 km at nr = 50). Next: smaller time steps
-   (`--time-step-factor`, `--early-step-myr`) and PressStep alone; partial freezing of
-   ocean cells (see item 10) to remove the one-cell steps.
+1. **Resolution and time-step study.** Noise and nr = 100: done (results in
+   `KNOWN_ISSUES.md`; the noise runs predate the ice-water interface change, 52e0a1f). With the
+   interface, nr = 100 agrees with nr = 50 within ~4 K from 3 Gyr on; the ice shell grows in
+   pulses of about a cell (see `KNOWN_ISSUES.md`). Next: smaller time steps
+   (`--time-step-factor`, `--early-step-myr`) and PressStep alone.
 2. **Heat transport through the ocean and the mixed seafloor cell.** Either give the ocean
    an effective (convective) thermal conductivity, or stop the mixed seafloor cell from
    producing unrealistic conductivities. Now `gridCell.mixed_conductivity` divides the
@@ -58,9 +59,9 @@ thermal-chemical evolution; it is not yet a predictive model of Ceres' present i
 8. **Brine chemistry below 0 C** (EQ3/6 runs at 0 C for 263-273 K water, nothing below
    263 K): a low-temperature Pitzer database or FREZCHEM, with salt precipitation in ice.
 9. **High-temperature water-rock chemistry** above the EQ3/6 database limits.
-10. **Rock cells' pore water (`simple_freeze`) and ocean cells freeze all at once**; partial
-   freezing as for the mixed seafloor cell would remove the remaining all-or-nothing
-   switching, including the one-cell steps in ocean and ice thickness.
+10. **Ice-water boundary inside the interface cell** for conduction (optional): the ice
+    shell now grows in pulses of about a cell on a coarse grid; ocean and ice thickness are
+    already counted continuously.
 11. **Speed.** Perple_X and EQ3/6 dominate; caching or interpolating Perple_X results and
     fewer EQ3/6 calls would make parameter sweeps and ensembles cheaper.
 12. **Scope for other bodies:** tidal heating, solid-state convection in ice shells, an
