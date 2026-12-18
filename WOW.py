@@ -253,6 +253,8 @@ def add_organics(rock, c_fraction=None, formula=None):
         rock[e] -= m
         rock[e + ORGANIC_SUFFIX] = rock.get(e + ORGANIC_SUFFIX, 0.0) + m
 
+L_ICE = 334e3   # latent heat of melting of water ice (J/kg)
+
 def is_dissolved_only(element):
     """
         True if this element, when dissolved in pore water, stays in the water when Perple_X
@@ -376,6 +378,7 @@ class gridCell:
         self.lastEnthalpy=0   # Last enthalpy of formation for the mineral phase assemblage (J/kg)
         self.latentHeat=0     # A buffer to store latent heat that must be resolved (J)
         self.latentFreeze=0   # A buffer to store latent heat from freezing (J)
+        self.melt_point=273.15  # where its ice melts (K): the ocean's freezing point if it touches an ocean (Planet.ocean_heat)
         self.HtoAdd=0         # Extra heat to add (K)
         self.perplex_ran=False    # Perple_X gave a reaction heat this step (copied cells use it)
         self.rxn_heat_per_kg=0.0  # that reaction heat (J per kg of the equilibrated system)
@@ -603,26 +606,12 @@ class gridCell:
 
         # Fluid cell uses eq36 equilibration (NOT COMPLETE)
         if ct==cellTypes.FLUID:
-            AqCompH2O = aqStep.refactor_water(self.AqComp) # removes O and H and changes it to H2O in dictionary
+            # Ocean water freezes and melts in Planet.ocean_heat (in transferHeat), only in
+            # the top ocean cell (the ice-water interface)
+            AqCompH2O = aqStep.refactor_water(self.AqComp) if self.AqComp else {}
             heat=0
-            heat2,frozen,partial,newIceComp,iceImp,newTemp=aqStep.freeze_complex(self,AqCompH2O, self.AqComp, self.IceComp, self.Press, self.Temp, name,self.ind)
-            if partial:
-                self.IceComp = newIceComp
-                self.AqComp = iceImp
-                iceImp={}
-                self.energy_terms["latent_freeze"] += (newTemp-self.Temp)*self.Mass*self.Cp
-                self.Temp=newTemp
-            if frozen:
-                self.IceComp=newIceComp
-                self.AqComp={}
-                self.AqSpec={}
-                self.AqAct={}
-                self.pH=np.nan
-                self.pH2=np.nan
-                self.AqGas={}
-                self.AqMin={}
-                self.Celltype=cellTypes.ICE
-            T_run = self.aq_run_temperature("fluid") if "H" in self.AqComp and not frozen else None
+            heat2=0
+            T_run = self.aq_run_temperature("fluid") if "H" in self.AqComp else None
             if T_run is not None and self.aq_update_needed():
                 args = (dict(AqCompH2O), self.Press, T_run, name, self.ind, M_Cl)
                 if aq_jobs is None:
@@ -631,23 +620,21 @@ class gridCell:
                     aq_jobs.append((self, "fluid", aqStep.callAqEquil, args))
                 heat+=0 #addH
                 self.doUpdate=0
-            #heat+=heat2
-            self.energy_terms["latent_freeze"] += heat2
-            self.latentFreeze+=heat2
-            #if heat>0:
-            #    self.latentHeat=-heat
  
         # Ice shell uses FREZCHEM equilibration (NOT YET IMPLEMENTED!!!!!!)
         if ct==cellTypes.ICE:
-            heat=callIceEquil(self.IceComp, self.AqComp, self.Press, self.Temp)
-            if heat>0:
-                self.Celltype=cellTypes.FLUID
-                self.energy_terms["latent_melt"] -= heat
-                self.latentHeat+=heat
-                # the heat above the melting point goes into the melting
-                C = self.Mass*self.Cp
-                self.Temp = 273.15 + self.pay_latent((self.Temp-273.15)*C)/C
-                self.lastEquil=0
+            # Ice above its melting point (273.15 K, or the ocean's freezing point if it
+            # touches an ocean) melts partially: just enough of it to cool the cell back to
+            # it. The cell then holds ice and water (an ice-water interface cell, FLUID).
+            # (Before, all of its ice melted at once and the melting heat was owed as
+            # latentHeat.)
+            C = self.Mass*self.Cp
+            if self.Temp > self.melt_point and C > 0:
+                m = self.melt_ice(min(self.getIceMass(), (self.Temp-self.melt_point)*C/L_ICE))
+                self.Temp -= m*L_ICE/C
+                self.energy_terms["latent_melt"] -= m*L_ICE
+                if m > 0:
+                    self.lastEquil=0
 
         # Rock cell uses perplex equilibration (a MIXED seafloor cell too: its rock and all of
         # its water, pore water and the bottom of the ocean, are treated as for a rock cell)
@@ -655,11 +642,11 @@ class gridCell:
             if "H" in self.AqComp:
                 WR=water_rock_ratio
                 AqCompH2O = aqStep.refactor_water(self.AqComp)
-                if ct==cellTypes.MIXED:
-                    # freezes and melts partially, in Planet.transferHeat (mixed_phase_change)
-                    heat2, frozen, newIceComp = 0, False, None
-                else:
-                    heat2, frozen, newIceComp = aqStep.simple_freeze(AqCompH2O, self.AqComp, self.Temp)
+                # pore water (and a MIXED cell's ocean part) freezes and melts partially, in
+                # Planet.transferHeat (mixed_phase_change). (Before, a ROCK cell's pore water
+                # froze all at once (simple_freeze), with its heat in latentFreeze, and the
+                # cell, now rock and ice, was taken for undifferentiated crust.)
+                heat2, frozen, newIceComp = 0, False, None
                 if frozen:
                     # All pore fluid freezes; solutes stay trapped in the ice.
                     # (Previously a typo, self.Aqcomp, left the fluid in AqComp and
@@ -720,14 +707,15 @@ class gridCell:
         # Undifferentiated cell does not use thermodynamics to equilibrate. Melts at 273K. This should be improved.
         if ct==cellTypes.UNDIFF:
             heat=0
-            heat=callIceEquil(self.IceComp, self.AqComp, self.Press, self.Temp)
+            # (melts at 273.15 K, or at the ocean's freezing point if it touches an ocean)
+            heat=callIceEquil(self.IceComp, self.AqComp, self.Press, self.Temp, self.melt_point)
             if heat>0:
                 self.Celltype=cellTypes.ROCK
                 self.energy_terms["latent_melt"] -= heat
                 self.latentHeat+=heat
                 # the heat above the melting point goes into the melting
                 C = self.Mass*self.Cp
-                self.Temp = 273.15 + self.pay_latent((self.Temp-273.15)*C)/C
+                self.Temp = self.melt_point + self.pay_latent((self.Temp-self.melt_point)*C)/C
                 self.lastEquil=0
 
         #if self.Celltype==cellTypes.IGNORE:
@@ -773,6 +761,44 @@ class gridCell:
         paid = min(Q, max(self.latentHeat, 0.0))
         self.latentHeat -= paid
         return Q - paid
+
+    def h2o_mass(self):
+        """Mass of the H and O of the cell's water (kg), the part that can freeze"""
+        return self.AqComp.get("H", 0.0) + self.AqComp.get("O", 0.0)
+
+    def freeze_water(self, m):
+        """
+           Freeze m kg of the cell's water: its H and O, in proportion (solutes stay in the
+           liquid). Returns the mass frozen (at most the H and O of the water).
+        """
+        h2o = self.h2o_mass()
+        m = min(max(m, 0.0), h2o)
+        if m <= 0:
+            return 0.0
+        f = m / h2o
+        for el in ("H", "O"):
+            dm = self.AqComp.get(el, 0.0) if f >= 1.0 else self.AqComp.get(el, 0.0) * f
+            self.AqComp[el] = self.AqComp.get(el, 0.0) - dm
+            self.IceComp[el] = self.IceComp.get(el, 0.0) + dm
+        return m
+
+    def melt_ice(self, m):
+        """
+           Melt m kg of the cell's ice (all of its elements in proportion, so solutes trapped
+           in it are released). Returns the mass melted.
+        """
+        ice = self.getIceMass()
+        m = min(max(m, 0.0), ice)
+        if m <= 0:
+            return 0.0
+        f = m / ice
+        for el in list(self.IceComp):
+            dm = self.IceComp[el] if f >= 1.0 else self.IceComp[el] * f
+            self.IceComp[el] -= dm
+            self.AqComp[el] = self.AqComp.get(el, 0.0) + dm
+        if f >= 1.0:
+            self.IceComp = {}
+        return m
 
     def mixed_phase_change(self):
         """
@@ -913,6 +939,7 @@ class gridCell:
         self.TempStep=OldCell.TempStep
         self.lastEquil=OldCell.lastEquil
         self.latentHeat=OldCell.latentHeat
+        self.melt_point=OldCell.melt_point
         self.latentFreeze = OldCell.latentFreeze
         self.lastEnthalpy = OldCell.lastEnthalpy
         self.onlyonce = OldCell.onlyonce
@@ -1053,9 +1080,10 @@ class gridCell:
         #    self.Celltype=cellTypes.MIXED
         elif not self.getRockMass()==0 and not self.getIceMass()==0:
             # rock and ice: primordial material, or a MIXED seafloor cell whose ocean part
-            # has (partly) frozen (it keeps freezing and melting partially)
-            if self.Celltype==cellTypes.MIXED:
-                self.Celltype=cellTypes.MIXED
+            # or a ROCK cell whose pore water has (partly) frozen (they keep freezing and
+            # melting partially)
+            if self.Celltype in (cellTypes.MIXED, cellTypes.ROCK):
+                pass
             else:
                 self.Celltype=cellTypes.UNDIFF
         else: #if not self.Celltype==cellTypes.ICE:
@@ -1493,30 +1521,174 @@ class Planet:
                     #print(dT)
                     #print(latentF)
             self.grid[k,i].Temp=self.grid[k,i].Temp+dT
-            # the MIXED seafloor cell freezes or melts partially at its freezing point
-            if self.grid[k,i].Celltype==cellTypes.MIXED:
-                self.grid[k,i].mixed_phase_change()
+            # the MIXED seafloor cell, and pore water in ROCK cells, freeze or melt
+            # partially at their water's freezing point
+            c = self.grid[k,i]
+            if c.Celltype==cellTypes.MIXED or (c.Celltype==cellTypes.ROCK and (c.h2o_mass() > 0 or c.getIceMass() > 0)):
+                c.mixed_phase_change()
 
-        # Ocean cap: ocean cells, and the MIXED seafloor cell (its ocean part convects with
-        # the ocean), are held at the ocean's temperature. Their heat above 273.15 K goes to
-        # the cell above as energy (M*Cp*dT), from the bottom up, so it can pass through
-        # the ocean to the base of the ice shell; heat reaching the fixed-temperature
-        # surface cell is lost. (This runs after all cells have taken their conduction
-        # step: before, the heat sent up was overwritten when the next cell took its step,
-        # and it was passed on as a temperature change rather than as energy.)
-        for i in range(0,self.nr-1):
+        self.ocean_heat(k)
+
+    def pass_heat_up(self, k, i, Q):
+        """Heat Q (J, >= 0) leaves cell i upward: it pays what the cell above owes, then
+           warms it; heat reaching the fixed-temperature surface cell is lost"""
+        if Q <= 0:
+            return
+        if i+1 < self.nr-1:
+            up = self.grid[k,i+1]
+            Q = up.pay_latent(Q)
+            up.Temp += Q/(up.Mass*up.Cp)
+        else:
+            self.energy_step["surface_ocean_cap"] -= Q
+
+    def ocean_heat(self, k):
+        """
+           The ocean convects: each ocean (a run of FLUID cells) is held at the freezing
+           point of its water, and its ice-water interface is its top cell, the only ocean
+           cell that holds ice. (This runs after all cells have taken their conduction step.)
+           For each ocean:
+             1. ice floats: ice in the cells below the interface trades places with water
+                in the cells above it, from the top down (equal masses; both at the same
+                temperature, so no heat is involved);
+             2. heat above or below the freezing point in the ocean's other cells, and the
+                heat above it in the MIXED seafloor cell, is carried up to the interface
+                cell, bottom to top; on the way, heat pays what each cell still owes for
+                melting (latentHeat, e.g. from melted crust);
+             3. the interface cell pays what it owes, then melts ice or freezes water to
+                stay at the freezing point. Heat left when all its ice has melted goes to
+                the cell above; if all its water freezes, its solutes go to the ocean below,
+                and it cools further.
+           Ice and crust (ICE, UNDIFF) cells touching an ocean melt at its freezing point
+           at the next step (melt_point); other cells' ice melts at 273.15 K.
+           A MIXED cell with no ocean above it is held at or below 273.15 K, its heat above
+           that going to the cell above, as before.
+        """
+        n = self.nr
+        types = [self.grid[k,i].Celltype for i in range(n)]
+        blocks, i = [], 0
+        while i < n-1:
+            if types[i] == cellTypes.FLUID:
+                j = i
+                while j+1 < n-1 and types[j+1] == cellTypes.FLUID:
+                    j += 1
+                blocks.append((i, j))
+                i = j+1
+            else:
+                i += 1
+        seafloor = set()
+        for i in range(n):
+            self.grid[k,i].melt_point = 273.15
+        for b, t in blocks:
+            if b > 0 and types[b-1] == cellTypes.MIXED:
+                seafloor.add(b-1)
+            T_oc = self.ocean_block(k, b, t)
+            # ice and crust touching this ocean melt at its freezing point
+            for i in (b-1, t+1):
+                if 0 <= i < n-1 and types[i] in (cellTypes.ICE, cellTypes.UNDIFF):
+                    self.grid[k,i].melt_point = T_oc
+        for i in range(n-1):
             cell = self.grid[k,i]
-            if cell.Celltype in (cellTypes.FLUID, cellTypes.MIXED) and cell.Temp>273.15:
+            if types[i] == cellTypes.MIXED and i not in seafloor and cell.Temp > 273.15:
                 Q = (cell.Temp-273.15)*cell.Mass*cell.Cp
                 cell.Temp = 273.15
-                # heat first pays what each cell still owes for melting or reactions
-                Q = cell.pay_latent(Q)
-                up = self.grid[k,i+1]
-                if i+1 < self.nr-1:
-                    Q = up.pay_latent(Q)
-                    up.Temp += Q/(up.Mass*up.Cp)
-                else:
-                    self.energy_step["surface_ocean_cap"] -= Q
+                self.pass_heat_up(k, i, cell.pay_latent(Q))
+
+    def ocean_block(self, k, b, t):
+        """One ocean, cells b..t (t its ice-water interface); see ocean_heat"""
+        L = L_ICE
+        cells = [self.grid[k,i] for i in range(b, t+1)]
+        top = cells[-1]
+        # 1. ice floats to the top of the ocean
+        j = len(cells)-1
+        for a, c in enumerate(cells):
+            while c.getIceMass() > 0 and j > a:
+                tgt = cells[j]
+                w = tgt.h2o_mass()
+                if w <= 0:
+                    j -= 1
+                    continue
+                I = c.getIceMass()
+                m = min(I, w)
+                f, g = m/I, m/w
+                for el in list(c.IceComp):
+                    dm = c.IceComp[el] if f >= 1.0 else c.IceComp[el]*f
+                    c.IceComp[el] -= dm
+                    tgt.IceComp[el] = tgt.IceComp.get(el, 0.0) + dm
+                for el in ("H", "O"):
+                    dm = tgt.AqComp.get(el, 0.0) if g >= 1.0 else tgt.AqComp.get(el, 0.0)*g
+                    tgt.AqComp[el] = tgt.AqComp.get(el, 0.0) - dm
+                    c.AqComp[el] = c.AqComp.get(el, 0.0) + dm
+                if f >= 1.0:
+                    c.IceComp = {}
+                if g >= 1.0:
+                    j -= 1
+        # 2. the ocean's temperature: the freezing point of its water
+        water = {}
+        for c in cells:
+            for el, v in c.AqComp.items():
+                water[el] = water.get(el, 0.0) + v
+        # (from the composition per kg: the freezing point depends only on concentrations,
+        # and refactor_water's mass check is absolute)
+        W = sum(water.values())
+        if W > 0 and water.get("H", 0.0) + water.get("O", 0.0) > 0:
+            T_oc = calcFreezePoint(aqStep.refactor_water({el: v/W for el, v in water.items()}))
+        else:
+            T_oc = 273.15
+        Q = 0.0
+        if b > 0 and self.grid[k,b-1].Celltype == cellTypes.MIXED:
+            s = self.grid[k,b-1]
+            if s.Temp > T_oc:
+                q = (s.Temp-T_oc)*s.Mass*s.Cp
+                s.Temp = T_oc
+                Q += s.pay_latent(q)
+        for c in cells[:-1]:
+            Q += (c.Temp-T_oc)*c.Mass*c.Cp
+            c.Temp = T_oc
+            if Q > 0:
+                Q = c.pay_latent(Q)
+        # 3. the interface cell
+        C = top.Mass*top.Cp
+        top.Temp += Q/C
+        q = (top.Temp-T_oc)*C
+        if q > 0:
+            q = top.pay_latent(q)
+            m = top.melt_ice(q/L)
+            top.energy_terms["latent_melt"] -= m*L
+            q -= m*L
+            top.Temp = T_oc
+            self.pass_heat_up(k, t, q)
+        elif q < 0:
+            need = -q/L
+            h0 = top.h2o_mass()
+            m = top.freeze_water(need)
+            top.energy_terms["latent_freeze"] += m*L
+            top.Temp = T_oc + (q + m*L)/C
+            # Solutes are rejected by the ice and mix into the ocean below, in proportion to
+            # the water frozen, so the interface's remaining water keeps the ocean's
+            # composition. If all its water has frozen and there is no ocean below, its
+            # solutes stay in the ice.
+            below = self.grid[k,t-1] if t > 0 and (t-1 >= b or self.grid[k,t-1].Celltype == cellTypes.MIXED) else None
+            frac = 1.0 if need >= h0 else (m/h0 if h0 > 0 else 0.0)
+            if frac > 0 and (below is not None or frac >= 1.0):
+                sol = {el: (v if frac >= 1.0 else v*frac) for el, v in top.AqComp.items()
+                       if el not in ("H", "O") and v != 0}
+                for el, v in sol.items():
+                    top.AqComp[el] -= v
+                dest = below.AqComp if below is not None else top.IceComp
+                for el, v in sol.items():
+                    dest[el] = dest.get(el, 0.0) + v
+                # the solutes take their heat with them (cell masses are updated here, as
+                # updateBulk would at the end of the step)
+                ms = sum(sol.values())
+                if below is not None and ms > 0:
+                    below.Temp = (below.Mass*below.Cp*below.Temp + ms*top.Cp*top.Temp) / ((below.Mass+ms)*below.Cp)
+                    below.Mass += ms
+                    top.Mass -= ms
+            if frac >= 1.0:
+                top.AqComp = {}
+                top.AqSpec, top.AqAct, top.AqGas, top.AqMin = {}, {}, {}, {}
+                top.pH = top.pH2 = np.nan
+        return T_oc
 
 
     def transportMaterial(self,time_step):
@@ -2478,7 +2650,7 @@ def molMass2elMass(molDic):
 
 ######### To be omitted
     
-def callIceEquil(IceDict, waterDict, press, temp):
+def callIceEquil(IceDict, waterDict, press, temp, T_melt=273.15):
     """
        Melt all of a cell's ice above 273.15 K: its contents are added to the cell's water
        and the melting heat of its H and O is returned (J). (Before, the ice's amounts
@@ -2487,7 +2659,7 @@ def callIceEquil(IceDict, waterDict, press, temp):
     """
     heat = 0
     IceMeltHeat=334*1000 #J/kg
-    if temp>273.15:
+    if temp>T_melt:
         if 'O' in IceDict and 'H' in IceDict:
             heat=(IceDict["O"]+IceDict["H"])*IceMeltHeat
             for i in IceDict:
