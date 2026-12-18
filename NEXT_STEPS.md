@@ -31,33 +31,39 @@ thermal-chemical evolution; it is not yet a predictive model of Ceres' present i
    nr = 100 agrees with nr = 50 within ~5 K after 2 Gyr; the ocean and ice shell are
    resolved only to one cell (19 km at nr = 50). Next: smaller time steps
    (`--time-step-factor`, `--early-step-myr`) and PressStep alone; partial freezing of
-   ocean cells (see item 9) to remove the one-cell steps.
-2. **A Ceres-consistent setup.** The Demo body starts at 517 km and 1,620 kg/m^3
+   ocean cells (see item 10) to remove the one-cell steps.
+2. **Heat transport through the ocean and the mixed seafloor cell.** Either give the ocean
+   an effective (convective) thermal conductivity, or stop the mixed seafloor cell from
+   producing unrealistic conductivities. Now `gridCell.mixed_conductivity` divides the
+   rock part's conductivity by its volume fraction of the cell (floor 1e-3), so a mixed
+   cell that is nearly all ocean reaches ~1,500-2,500 W/m/K in the Demo (34182df), while
+   ocean cells keep water's ~0.6 W/m/K and rely on the 273.15 K cap to pass heat upward.
+3. **A Ceres-consistent setup.** The Demo body starts at 517 km and 1,620 kg/m^3
    (Ceres: ~470 km, 2,160 kg/m^3): its CI-like composition holds more water than Ceres'
    density allows, unless the body has porosity or denser rock. Decide the starting
    composition, porosity and crust (Ceres' crust is ice, salts, clathrates and rock), and
    the formation time (26Al no longer melts the interior when forming at 4.5 Myr).
-3. **Re-equilibrate on cooling.** Rock only re-equilibrates with Perple_X on heating (every
+4. **Re-equilibrate on cooling.** Rock only re-equilibrates with Perple_X on heating (every
    15 K); cooling never does, so rehydration (retrograde reactions) and its heat are
    missing from the last ~3 Gyr.
-4. **Permeability and pore-water exchange.** Make permeability depend on porosity
+5. **Permeability and pore-water exchange.** Make permeability depend on porosity
    (e.g. Kozeny-Carman, K ~ phi^3) and alteration, and make pore-water / ocean mixing
    (`pore_mixing_timescale_yr`, currently instantaneous) consistent with the same
    permeability, so chemistry and heat transport assume the same circulation.
-5. **Low-temperature chemistry.** Kinetic or redox constraints on N and C speciation (EQ3/6
+6. **Low-temperature chemistry.** Kinetic or redox constraints on N and C speciation (EQ3/6
    equilibrium gives too much N2(aq), methane and metastable organics at 0-100 C), and an
    NH4-bearing phyllosilicate for Perple_X (Ceres shows ammoniated phyllosilicates; now
    nearly all inorganic N goes to the water).
-6. **Organic matter chemistry** (now inert) and its physical properties (placeholders).
-7. **Brine chemistry below 0 C** (EQ3/6 runs at 0 C for 263-273 K water, nothing below
+7. **Organic matter chemistry** (now inert) and its physical properties (placeholders).
+8. **Brine chemistry below 0 C** (EQ3/6 runs at 0 C for 263-273 K water, nothing below
    263 K): a low-temperature Pitzer database or FREZCHEM, with salt precipitation in ice.
-8. **High-temperature water-rock chemistry** above the EQ3/6 database limits.
-9. **Rock cells' pore water (`simple_freeze`) and ocean cells freeze all at once**; partial
+9. **High-temperature water-rock chemistry** above the EQ3/6 database limits.
+10. **Rock cells' pore water (`simple_freeze`) and ocean cells freeze all at once**; partial
    freezing as for the mixed seafloor cell would remove the remaining all-or-nothing
    switching, including the one-cell steps in ocean and ice thickness.
-10. **Speed.** Perple_X and EQ3/6 dominate; caching or interpolating Perple_X results and
+11. **Speed.** Perple_X and EQ3/6 dominate; caching or interpolating Perple_X results and
     fewer EQ3/6 calls would make parameter sweeps and ensembles cheaper.
-11. **Scope for other bodies:** tidal heating, solid-state convection in ice shells, an
+12. **Scope for other bodies:** tidal heating, solid-state convection in ice shells, an
     accretion model for the starting state.
 
 ## Decisions already made (for reference)
